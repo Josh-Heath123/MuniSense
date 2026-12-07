@@ -20,9 +20,11 @@ from munisense.domain.billing import (
     calculate_bill,
     calculate_period,
 )
+from munisense.domain.billing.result import SourceRole
 from munisense.domain.citations import TextCheck, Verified
 from munisense.domain.tariffs import (
     Component,
+    DayType,
     ExportCap,
     TariffVersion,
     TouPeriod,
@@ -155,12 +157,57 @@ def test_exports_over_more_than_one_calendar_month_are_refused() -> None:
     ):
         calculate_period([version()], both, profile(("200", "0", "0"), {PEAK: "300"}), VAT)
     assert calculate_period([version()], both, profile(("200", "0", "0"), {PEAK: "0"}), VAT)
+    with pytest.raises(NonMonthlyPeriodError, match="one calendar month priced in one part"):
+        # Under 1 kWh still counts as an export (P4-15 mutation testing).
+        calculate_period([version()], both, profile(("200", "0", "0"), {PEAK: "0.5"}), VAT)
 
 
 def test_one_whole_month_through_calculate_period_is_credited() -> None:
     bill = calculate_period([version()], JULY, profile(("100", "0", "0"), {PEAK: "50"}), VAT)
     credit = next(line for line in bill.parts[0].lines if line.amount.rand < 0)
     assert (credit.quantity, credit.amount.rand) == (Decimal(50), Decimal("-200.00"))
+
+
+def test_energy_and_credit_lines_cite_their_season() -> None:
+    """Each time-of-use line, charge or credit, carries its season's dates and label as
+    sources (P4-15 mutation testing)."""
+    bill = calculate_bill(version(), JULY, profile(("100", "50", "0"), {PEAK: "40"}), VAT)
+    priced = [line for line in bill.lines if line.component in {"tou_energy", "export_credit"}]
+    assert len(priced) == 3  # peak and standard energy, the peak credit
+    for line in priced:
+        assert {SourceRole.SEASON, SourceRole.SEASON_LABEL} <= {s.role for s in line.sources}
+
+
+def test_a_credit_on_a_calendar_without_a_standard_period() -> None:
+    """A made-up calendar with only peak (17:00 to 20:00) and off-peak hours: the credit
+    reads no use for the period the calendar lacks (P4-15 mutation testing).
+    July: 10 kWh peak at R5.00 + 100 off-peak at R1.00 = R150.00; 4 kWh exported at peak,
+    credited at R4.00 = -R16.00; subtotal R134.00."""
+    day: tuple[tuple[int, TouPeriod], ...] = (
+        (17 * 60, OFF_PEAK),
+        (20 * 60, PEAK),
+        (24 * 60, OFF_PEAK),
+    )
+    hours = dict.fromkeys(DayType, day)
+    seasons = ("high", "low")
+    energy = {(s, p): c for s in seasons for p, c in ((PEAK, "500"), (OFF_PEAK, "100"))}
+    credit = {(s, p): c for s in seasons for p, c in ((PEAK, "400"), (OFF_PEAK, "80"))}
+    tariff = fixture_version(
+        fixture_tou_energy(energy),
+        fixture_export_credit(credit),
+        tou_calendar=fixture_calendar(hours, hours),
+        billing=CAP,
+    )
+    buckets = TimeOfUseBuckets(
+        used_kwh={PEAK: Decimal(10), OFF_PEAK: Decimal(100)}, exported_kwh={PEAK: Decimal(4)}
+    )
+    bill = calculate_bill(tariff, JULY, buckets, VAT)
+    assert amounts(bill) == {
+        "high demand season: peak kWh": "50.00",
+        "high demand season: off-peak kWh": "100.00",
+        "high demand season: peak kWh exported, credited": "-16.00",
+    }
+    assert bill.subtotal.rand == Decimal("134.00")
 
 
 VERIFIED = Verified(

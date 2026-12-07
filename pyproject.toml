@@ -303,7 +303,13 @@ modules = ["munisense.api", "munisense.console", "munisense.mcp"]
 # ----------------------------------------------------------------- mutmut (P1-15, E28)
 [tool.mutmut]
 source_paths = ["src"]
-only_mutate = ["src/munisense/domain/billing/*"]
+# P4-15 (E61): also the time-of-use calendar and holiday treatment. tou_period.py holds only
+# an enum (nothing to mutate). mutmut 3 skips decorated functions (validators, properties):
+# see docs/quality/mutation-p4-15.md for how those were measured.
+only_mutate = [
+    "src/munisense/domain/billing/*",
+    "src/munisense/domain/tariffs/time_of_use.py",
+]
 # Only the tests that exercise the domain. The repository checks (domain purity, package,
 # pre-push hook) inspect files rather than behaviour: inside mutmut's copy the purity test
 # would read the instrumented sources and fail on every mutant, inflating the score. They

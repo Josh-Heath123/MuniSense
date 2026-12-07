@@ -53,7 +53,7 @@ uv run poe publish --withdraw <id> --reason "..."   # withdraw a publication
 uv run poe publications-check [--base <ref> [--pull-request]]   # what CI checks about publications (P2-9)
 uv run poe verify           # everything CI runs (offline)
 uv run poe audit            # dependency vulnerability audit (needs network)
-uv run mutmut run           # mutation testing of domain.billing (slow; see docs/quality/mutation-p1-15.md)
+uv run mutmut run           # mutation testing of domain.billing and time of use (slow; run it in a clone outside the repository folder, see docs/quality/mutation-p4-15.md)
 ```
 
 ## Caches
