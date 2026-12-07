@@ -56,7 +56,8 @@ By self time, the top three are system calls:
 | `posix.stat` | 5,056 | 5.4 s | about 1.07 ms |
 | `posix.lstat` | 4,412 | 2.6 s | about 0.59 ms |
 | `io.open` | 790 | 0.6 s | about 0.7 ms |
-| `posix.mkdir` | 146 | 0.2 s | about 1.3 ms, one per test module, presumably assertion rewriting's `__pycache__` on `/mnt/c`, which W19 did not move |
+
+Also in the same profile: 146 `posix.mkdir` calls (0.18 s), one per test module, presumably assertion rewriting's `__pycache__` on `/mnt/c`, which W19 did not move.
 
 So **about 8 of the 12 profiled seconds are file-metadata calls on `/mnt/c`**. On a Linux filesystem these would normally take microseconds (not measured here). This is the per-file cost of working on the Windows drive, which B4 accepted ("stay on `/mnt/c`"). W19 already moved the caches off it.
 
@@ -79,4 +80,4 @@ uv run python -m cProfile -o /tmp/collect.prof -m pytest -q -m 'not slow and not
 uv run pytest -q -m 'not slow and not db' --no-cov --durations=0 --durations-min=0
 ```
 
-With `-p no:cacheprovider` both profiling commands exit with status 4 although collection completes ("1191/1502 tests collected"); probably `--strict-config` meeting the `cache_dir` key once the cache plugin is off (not confirmed). The profile was written outside the repository (the session's scratch folder; `/tmp` above) and is not committed. The independent review of this report re-ran these commands: every call count matched exactly and the times were within run-to-run variation.
+With `-p no:cacheprovider`, pytest exits with status 4 under both profiling commands although collection completes ("1191/1502 tests collected"); probably `--strict-config` meeting the `cache_dir` key once the cache plugin is off (not confirmed). The profile was written outside the repository (the session's scratch folder; `/tmp` above) and is not committed. An independent review re-ran the collection timing, the importtime and cProfile collection profiles (printed to stdout) and the `--durations` run, but not `poe check` itself or the per-step timings: the call counts matched exactly (640 modules; 5,056 `stat`, 4,412 `lstat`, 790 `open`), and the times were within run-to-run variation (for example `stat` 6.1 s, test calls 9.3 s).
