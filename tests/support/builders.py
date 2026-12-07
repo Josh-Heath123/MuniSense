@@ -462,13 +462,14 @@ def fixture_tou_energy(
     cents: dict[tuple[str, TouPeriod], str] = FIXTURE_TOU_CENTS,
     name: str = "tou_energy",
     status: Status = FIXTURE_STATUS,
+    vat: VatTreatment = VatTreatment.STANDARD,
 ) -> TimeOfUseEnergy:
     return TimeOfUseEnergy(
         schema_version=1,
         kind="time_of_use_energy",
         name=name,
         label=cited_label("Active energy charge", status),
-        vat=cited_vat(status=status),
+        vat=cited_vat(vat, status),
         rates=tuple(
             TouRate(
                 season=season, period=period, rate=cited_rate(c, RateUnit.CENTS_PER_KWH, status)
@@ -517,13 +518,14 @@ def fixture_quantity_charge(
     seasons: tuple[str, ...] = (),
     periods: tuple[TouPeriod, ...] = (),
     status: Status = FIXTURE_STATUS,
+    vat: VatTreatment = VatTreatment.STANDARD,
 ) -> QuantityCharge:
     return QuantityCharge(
         schema_version=1,
         kind="quantity_charge",
         name=name,
         label=cited_label("Network capacity charge", status),
-        vat=cited_vat(status=status),
+        vat=cited_vat(vat, status),
         quantity=quantity,
         rate=cited_rate(rand_per_kva, RateUnit.RAND_PER_KVA_PER_MONTH, status),
         seasons=seasons,
