@@ -6,7 +6,7 @@ _Measured on 2026-12-07 on `main` at `e3609de`, from WSL2 Ubuntu 24.04 (20 cores
 
 - **`poe check` takes 29.0 s** (median of five runs: 32.2, 31.3, 29.0, 28.3, 28.5 s). That is under the 35 s limit (E62). Three earlier runs the same day took 33.4, 29.9 and 32.8 s while a reviewer agent may still have been running, so they are left out.
 - **pytest is about 90% of it**, roughly 26 s. Ruff and mypy together take about 2 s.
-- **Within pytest, about 11 s is collection, before any test runs.** About 8 s of that goes on `stat` and `lstat` calls on `/mnt/c`, each costing about 0.6 to 1 ms.
+- **Within pytest, about 11 s is collection, before any test runs.** About 8 s of that (an estimate: measured under the profiler, whose total was 12 s) goes on `stat` and `lstat` calls on `/mnt/c`, each costing about 0.6 to 1 ms.
 - **The tests themselves take 8.8 s** in total (sum of every `call` duration, 1,191 tests). No single test takes more than 0.51 s.
 
 ## Each step
@@ -56,8 +56,9 @@ By self time, the top three are system calls:
 | `posix.stat` | 5,056 | 5.4 s | about 1.07 ms |
 | `posix.lstat` | 4,412 | 2.6 s | about 0.59 ms |
 | `io.open` | 790 | 0.6 s | about 0.7 ms |
+| `posix.mkdir` | 146 | 0.2 s | about 1.3 ms, one per test module, presumably assertion rewriting's `__pycache__` on `/mnt/c`, which W19 did not move |
 
-So **about 8 of the 12 profiled seconds are file-metadata calls on `/mnt/c`**. On a Linux filesystem these normally take microseconds. This is the per-file cost of working on the Windows drive, which B4 accepted ("stay on `/mnt/c`"). W19 already moved the caches off it.
+So **about 8 of the 12 profiled seconds are file-metadata calls on `/mnt/c`**. On a Linux filesystem these would normally take microseconds (not measured here). This is the per-file cost of working on the Windows drive, which B4 accepted ("stay on `/mnt/c`"). W19 already moved the caches off it.
 
 ## What could be done (for the owner and the architect; nothing is proposed for now)
 
@@ -72,9 +73,10 @@ None of these is being done. They are listed so that any future raise of the lim
 
 ```sh
 /usr/bin/time -f %e uv run poe check                      # five times
-uv run python -X importtime -m pytest -q -m 'not slow and not db' --no-cov --co -p no:cacheprovider
-uv run python -m cProfile -o collect.prof -m pytest -q -m 'not slow and not db' --no-cov --co -p no:cacheprovider
+uv run python -X importtime -m pytest -q -m 'not slow and not db' --no-cov --co -p no:cacheprovider 2>&1 >/dev/null \
+  | awk -F'|' '/import time:/ && $1 ~ /[0-9]/ {gsub(/[^0-9]/,"",$1); s+=$1; n++} END {print n, s/1e6}'
+uv run python -m cProfile -o /tmp/collect.prof -m pytest -q -m 'not slow and not db' --no-cov --co -p no:cacheprovider
 uv run pytest -q -m 'not slow and not db' --no-cov --durations=0 --durations-min=0
 ```
 
-The profile and the importtime output were kept in the session's scratch folder and are not committed.
+With `-p no:cacheprovider` both profiling commands exit with status 4 although collection completes ("1191/1502 tests collected"); probably `--strict-config` meeting the `cache_dir` key once the cache plugin is off (not confirmed). The profile was written outside the repository (the session's scratch folder; `/tmp` above) and is not committed. The independent review of this report re-ran these commands: every call count matched exactly and the times were within run-to-run variation.
