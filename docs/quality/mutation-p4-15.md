@@ -453,13 +453,13 @@ These cannot change any result for any input the models accept. **30 are the P1 
 
 ### Accepted, contrived (4)
 
-These are **not** equivalent. A test could tell each from the original, but only with an input no tariff has. In each such input, one of the two versions refuses where the other prices; neither prices wrongly. They are accepted rather than pinned by tests, because a test would fix behaviour for inputs that have no meaning.
+These are **not** equivalent. A test could tell each from the original, but only with an input no tariff has. In each such input, the original or the mutant refuses where the other prices; neither prices wrongly. They are accepted rather than pinned by tests, because a test would fix behaviour for inputs that have no meaning.
 
 | Mutant | Change | The input that tells them apart |
 | --- | --- | --- |
 | `engine._crosses_a_season_1` | `days > 366` → `>= 366` | A calendar whose one season is 29 February alone (the models accept it), and a 366-day period with no 29 February: the original prices it, the mutant refuses it as crossing a season |
 | `components.SeasonalEnergy.season_for_5`, `_6` | `days >= 366` → `> 366`, `>= 367` | The same kind of calendar on a seasonal component, and a 367-day period with no 29 February: the original refuses it as crossing (its shortcut), the mutant prices it in the other season |
-| `splitting.calculate_period_74` | the up-front season check also with one season (`>= 1`) | Two versions whose calendars share a season name, one lacking a period in it, with a pro-rating step coarse enough (for example 0.01) that the part's share of that period rounds to exactly 0: the original prices the part, the mutant refuses it with `UndefinedPeriodError` (found by the code review; built from the code, not run) |
+| `splitting.calculate_period_74` | the up-front season check also with one season (`>= 1`) | Two versions whose calendars share a season name, one lacking a period in that season (while still defining it in another season, so `require_defined` accepts the consumption), with a pro-rating step coarse enough (for example 0.01) that the part's share of that period rounds to exactly 0: the original prices the part, the mutant refuses it with `UndefinedPeriodError` (found by the code review; built from the code, not run) |
 
 **The first two show a limitation of the original, recorded here.** For a season of 29 February alone, the "more than 366 days always crosses" shortcuts (`_crosses_a_season`, `SeasonalEnergy.season_for`) refuse some long periods that in fact stay in one season. They fail closed. No tariff has such a season.
 
