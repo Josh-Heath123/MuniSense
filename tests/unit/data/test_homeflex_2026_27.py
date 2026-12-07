@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from munisense.domain.billing import WarningCode, calculate_bill, calculate_period
+from munisense.domain.billing import (
+    NonMonthlyPeriodError,
+    WarningCode,
+    calculate_bill,
+    calculate_period,
+)
 from munisense.domain.citations import StatusKind
 from munisense.domain.money import Money, VatTable
 from munisense.domain.tariffs import TariffVersion
@@ -112,3 +117,12 @@ def test_a_period_across_1_june_is_cut_at_the_season_change() -> None:
     assert WarningCode.TIME_OF_USE_SHARED_ACROSS_SEASONS in codes
     assert WarningCode.UNVERIFIED_BILLING_POLICY in codes
     assert bill.status is StatusKind.ESTIMATED
+
+
+def test_exports_across_1_june_are_refused() -> None:
+    """The credit is capped by each month's use in each period; a period cut at 1 June
+    cannot show that, so exports on it are refused, not shared out (P4-8): bill each
+    calendar month on its own."""
+    usage = buckets(ACROSS_JUNE_USE, {"standard": "20"})
+    with pytest.raises(NonMonthlyPeriodError, match="one calendar month"):
+        calculate_period([homeflex_4()], ACROSS_JUNE, usage, vat_table())
