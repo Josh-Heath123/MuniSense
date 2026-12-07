@@ -170,6 +170,9 @@ def test_a_rate_is_needed_for_every_period_of_every_season() -> None:
     cents = {k: v for k, v in FIXTURE_TOU_CENTS.items() if k != ("low", PEAK)}
     with pytest.raises(ValidationError, match="no rate for peak in the season 'low'"):
         fixture_version(fixture_tou_energy(cents), tou_calendar=CALENDAR)
+    # Also when another component comes first (P4-15 mutation testing).
+    with pytest.raises(ValidationError, match="no rate for peak in the season 'low'"):
+        fixture_version(fixture_fixed("10"), fixture_tou_energy(cents), tou_calendar=CALENDAR)
 
 
 def test_a_rate_for_a_period_the_season_lacks_is_refused() -> None:

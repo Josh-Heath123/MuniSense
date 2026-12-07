@@ -114,6 +114,7 @@ def test_a_part_month_is_pro_rated_like_any_monthly_value() -> None:
     line = next(line for line in bill.parts[0].lines if line.component == "network_capacity")
     assert line.quantity == Decimal("54.8387")
     assert line.amount.rand == Decimal("2973.35")
+    assert line.description == "annual utilised capacity 100 kVA, 0.548387 of a month"
     with pytest.raises(NonMonthlyPeriodError):
         calculate_bill(version(), period, NOTHING, VAT, quantities=capacity(100))
 
@@ -206,6 +207,18 @@ def test_a_charge_limited_to_a_season_applies_only_in_it() -> None:
     assert january.subtotal.rand == 0
 
 
+def test_only_the_season_limited_charge_names_its_season() -> None:
+    """Beside a season-limited charge, a charge for every season keeps its plain
+    description and cites no season (P4-15 mutation testing)."""
+    both = version(MINIFLEX, HIGH_ONLY, calendar=True)
+    july = calculate_bill(both, JULY, NOTHING, VAT, quantities=capacity(10))
+    lines = {line.component: line for line in july.lines}
+    assert lines["network_capacity"].description == "annual utilised capacity 10 kVA, 1 month"
+    roles = {source.role for source in lines["network_capacity"].sources}
+    assert not roles & {SourceRole.SEASON, SourceRole.SEASON_LABEL}
+    assert lines["high_season_demand"].description.startswith("high demand season: ")
+
+
 def test_a_season_limited_charge_needs_the_calendar_but_not_kwh_per_period() -> None:
     """It needs the calendar for its seasons; a period total still prices the version."""
     assert HIGH_ONLY.needs_calendar
@@ -236,11 +249,20 @@ def test_a_season_or_period_the_calendar_lacks_is_refused() -> None:
         )
 
 
-def test_the_measured_periods_are_shown_on_the_line() -> None:
+@pytest.mark.parametrize(
+    ("periods", "shown"),
+    [
+        ((TouPeriod.PEAK, TouPeriod.STANDARD), "peak and standard"),
+        ((TouPeriod.OFF_PEAK,), "off-peak"),  # P4-15 mutation testing: the hyphen
+    ],
+)
+def test_the_measured_periods_are_shown_on_the_line(
+    periods: tuple[TouPeriod, ...], shown: str
+) -> None:
     peak_and_standard = fixture_quantity_charge(
         "10.00",
         quantity=Quantity.MEASURED_MAXIMUM_DEMAND_KVA,
-        periods=(TouPeriod.PEAK, TouPeriod.STANDARD),
+        periods=periods,
         name="demand",
     )
     bill = calculate_bill(
@@ -251,9 +273,7 @@ def test_the_measured_periods_are_shown_on_the_line() -> None:
         quantities=CustomerQuantities(measured_maximum_demand_kva=Decimal(3)),
     )
     line = next(line for line in bill.lines if line.component == "demand")
-    assert (
-        line.description == "measured maximum demand 3 kVA, in peak and standard periods, 1 month"
-    )
+    assert line.description == f"measured maximum demand 3 kVA, in {shown} periods, 1 month"
 
 
 def test_a_bill_across_two_months_and_a_season_change_is_refused() -> None:

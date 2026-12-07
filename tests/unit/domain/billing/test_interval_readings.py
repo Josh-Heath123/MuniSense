@@ -209,6 +209,39 @@ def test_an_interval_across_a_period_boundary_is_refused_by_its_position_only() 
     assert caught.value.code == "interval_crosses_period_boundary"
 
 
+@pytest.mark.parametrize(
+    ("ends", "index"),
+    [
+        (((1, TouPeriod.PEAK), (24 * 60, TouPeriod.OFF_PEAK)), 0),
+        (((24 * 60 - 1, TouPeriod.OFF_PEAK), (24 * 60, TouPeriod.PEAK)), 719),
+    ],
+    ids=["00:01", "23:59"],
+)
+def test_a_boundary_one_minute_from_midnight_is_found(
+    ends: tuple[tuple[int, TouPeriod], ...], index: int
+) -> None:
+    """A made-up one-minute peak at either end of the day: the two-minute reading holding
+    it crosses a boundary (the first or the last of the day's 720), and one-minute readings
+    are priced (P4-15 mutation testing: the minute table's first and last minutes)."""
+    hours = dict.fromkeys(DayType, ends)
+    cents = {
+        (season, period): "100"
+        for season in ("high", "low")
+        for period in (TouPeriod.PEAK, TouPeriod.OFF_PEAK)
+    }
+    version = fixture_version(
+        fixture_tou_energy(cents),
+        start=date(2026, 4, 1),
+        tou_calendar=fixture_calendar(hours, hours),
+    )
+    with pytest.raises(IntervalReadingsError, match=rf"^interval {index}: it crosses"):
+        calculate_bill(version, day(date(2026, 7, 15)), readings(date(2026, 7, 15), 1, 2), VAT)
+    bill = calculate_bill(version, day(date(2026, 7, 15)), readings(date(2026, 7, 15), 1, 1), VAT)
+    lines = {line.description: line.quantity for line in bill.lines}
+    assert lines["high demand season: peak kWh"] == Decimal(1)
+    assert lines["high demand season: off-peak kWh"] == Decimal(24 * 60 - 1)
+
+
 def test_a_period_wholly_inside_one_interval_is_refused() -> None:
     """Standard for ten minutes, 07:25 to 07:35, inside the 07:00 hour: the hour starts
     and ends off-peak, but cannot be billed as off-peak (both reviews of P4-10). Five-minute
@@ -382,6 +415,36 @@ def test_exports_from_a_month_of_readings_are_credited_per_period() -> None:
         "high demand season: standard kWh exported, credited": (Decimal("11.5"), Decimal("-17.25")),
         "high demand season: off-peak kWh exported, credited": (Decimal("4.0"), Decimal("-3.20")),
     }
+
+
+def test_exports_from_a_month_of_readings_through_calculate_period_are_credited() -> None:
+    """One calendar month in one part: `calculate_period` credits readings' exports as
+    `calculate_bill` does (P4-15 mutation testing)."""
+    version = fixture_version(
+        fixture_tou_energy(),
+        fixture_export_credit(),
+        start=date(2026, 4, 1),
+        tou_calendar=CALENDAR,
+        billing=fixture_billing_policy(export_cap=ExportCap.USE_IN_PERIOD_PER_CALENDAR_MONTH),
+    )
+    start = datetime(2026, 7, 1, tzinfo=SAST)
+    profile = IntervalReadings(
+        minutes=60,
+        readings=tuple(
+            IntervalReading(
+                start=start + timedelta(hours=i),
+                used_kwh=Decimal(1),
+                exported_kwh=Decimal("0.5") if i % 24 == 12 else Decimal(0),
+            )
+            for i in range(31 * 24)
+        ),
+    )
+    july = day(date(2026, 7, 1), 31)
+    (part,) = calculate_period([version], july, profile, VAT).parts
+    assert part == calculate_bill(version, july, profile, VAT)
+    assert sum(line.amount.rand for line in part.lines if line.amount.rand < 0) == Decimal(
+        "-20.45"
+    )  # R17.25 standard + R3.20 off-peak, as above
 
 
 def test_exports_from_readings_over_two_parts_are_refused_for_now() -> None:
