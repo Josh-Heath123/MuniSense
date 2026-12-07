@@ -237,9 +237,9 @@ def test_a_boundary_one_minute_from_midnight_is_found(
     with pytest.raises(IntervalReadingsError, match=rf"^interval {index}: it crosses"):
         calculate_bill(version, day(date(2026, 7, 15)), readings(date(2026, 7, 15), 1, 2), VAT)
     bill = calculate_bill(version, day(date(2026, 7, 15)), readings(date(2026, 7, 15), 1, 1), VAT)
-    peak = next(line for line in bill.lines if "peak kWh" in line.description)
-    assert peak.description == "high demand season: peak kWh"
-    assert peak.quantity == Decimal(1)
+    lines = {line.description: line.quantity for line in bill.lines}
+    assert lines["high demand season: peak kWh"] == Decimal(1)
+    assert lines["high demand season: off-peak kWh"] == Decimal(24 * 60 - 1)
 
 
 def test_a_period_wholly_inside_one_interval_is_refused() -> None:

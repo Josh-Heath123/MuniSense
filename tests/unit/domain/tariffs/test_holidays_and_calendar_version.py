@@ -176,6 +176,11 @@ def test_a_seasonal_season_with_other_days_is_refused() -> None:
         ValidationError, match="'high' of energy has dates that differ from the calendar's"
     ):
         fixture_version(seasonal, tou_calendar=fixture_calendar())
+    # Also when another component comes first (P4-15 mutation testing).
+    with pytest.raises(ValidationError, match="'high' of energy has dates that differ"):
+        fixture_version(
+            fixture_flat("100", name="other"), seasonal, tou_calendar=fixture_calendar()
+        )
 
 
 def test_a_seasonal_season_missing_from_the_calendar_is_refused() -> None:
