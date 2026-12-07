@@ -245,8 +245,29 @@ def _by_component(pairs: list[tuple[str, Decimal]]) -> dict[str, list[Decimal]]:
     return {component: sorted(amounts) for component, amounts in grouped.items()}
 
 
+def _negative(application: VatApplication) -> Case:
+    """A credit rate above its energy rate, nothing else: the bill is negative."""
+    return Case(
+        fixed=Decimal(0),
+        energy=[Decimal(0)] * 6,
+        energy_vat=VatTreatment.STANDARD,
+        credit=[Decimal(100)] * 6,
+        credit_vat=VatTreatment.STANDARD,
+        quantity_rate=None,
+        quantity_vat=VatTreatment.STANDARD,
+        quantity=Decimal(0),
+        policy=fixture_policy(vat_application=application),
+        first=date(2026, 7, 1),
+        used=[Decimal(1), Decimal(0), Decimal(0)],
+        exported=[Decimal(1), Decimal(0), Decimal(0)],
+    )
+
+
 @settings(max_examples=80)
 @given(cases())
+# The refusal, deterministically, under both VAT applications (its branch is rare when drawn).
+@example(_negative(VatApplication.ON_SUBTOTAL))
+@example(_negative(VatApplication.PER_LINE))
 def test_amounts_and_vat_match_an_independent_calculation(case: Case) -> None:
     lines, subtotal = _expected(case)
     with localcontext(prec=WIDE):
@@ -340,11 +361,7 @@ def test_splitting_a_month_changes_the_total_by_no_more_than_rounding(case: Case
                 versions, month, split_case.profile(), VAT, quantities=split_case.quantities()
             )
         split_case = replace(split_case, exported=[Decimal(0)] * 3)
-    try:
-        whole = split_case.bill()
-    except NegativeBillError:
-        event("refused as negative")
-        return  # credits drawn above the energy rates; the first property covers refusals
+    whole = split_case.bill()  # no exports here, so no credit: a refusal fails the test
     split = calculate_period(
         versions, month, split_case.profile(), VAT, quantities=split_case.quantities()
     )
