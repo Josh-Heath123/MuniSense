@@ -17,7 +17,7 @@ Software and AI agents need exact answers that can be traced back to the page th
 
 ## What it does now
 
-Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use and demand, is built and its gate was requested on 2026-12-08; Phase 3 waits for Ekurhuleni household bills and receipts. MuniSense is a Python library with a local database; there is no API or user interface yet.
+Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use and demand, passed its gate on 2026-12-08; Phase 3 waits for Ekurhuleni household bills and receipts. MuniSense is a Python library with a local database; there is no API or user interface yet.
 
 | Capability | Status |
 | --- | --- |
