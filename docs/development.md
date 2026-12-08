@@ -27,6 +27,8 @@ Everything runs inside WSL2 (Ubuntu), so local development matches CI and future
    exec $SHELL
    ```
    Then start every session with `munisense` followed by `claude`.
+
+   **Careful:** `UV_PROJECT_ENVIRONMENT` applies to every uv project in that shell. A `uv sync` (or a `uv run` that syncs) in any **other** project directory re-syncs MuniSense's environment to that project and removes MuniSense's packages (it happened once, on 2026-12-08). Before running uv elsewhere, `unset UV_PROJECT_ENVIRONMENT` in the same command. To repair, run `uv sync --locked` in this repository.
 6. **Optional system tools** for documents and assets:
    - `poppler-utils` renders scanned PDF pages (E30).
    - `librsvg2-bin` renders the README assets (E44).
