@@ -7,13 +7,12 @@ requires-python = "==3.13.*"
 # Runtime dependencies are added only in the phase that needs them (standards.md).
 # pydantic: approved by the owner for P1 (E28); strict mode only inside the domain (ADR-0004).
 # sqlalchemy, alembic, psycopg: approved for P2 (E49); psycopg's `binary` extra bundles
-# libpq (TD-15). pypdf: approved for text extraction only (E47). Each is capped below its
-# next major version, which would need a new approval.
+# libpq (TD-15). Each is capped below its next major version, which would need a new
+# approval. pypdf is not here: see the `ingestion` group.
 dependencies = [
     "alembic>=1.20,<2",
     "psycopg[binary]>=3.3,<4",
     "pydantic>=2.14,<3",
-    "pypdf>=6.21,<7",
     "sqlalchemy>=2.1,<3",
 ]
 
@@ -33,6 +32,10 @@ dev = [
     "hypothesis>=6.170",
     "mutmut>=3.8",
 ]
+# pypdf: approved for text extraction only (E47), capped below its next major version. Its
+# own group keeps it out of an API-only install (`uv sync --no-default-groups`, in its own
+# environment); pre-P5 plan item 2 (E66). tests/unit/test_pypdf_isolation.py holds the rule.
+ingestion = ["pypdf>=6.21,<7"]
 
 [tool.uv]
 # No build backend yet (it would be another dependency). Tests and tools find the
@@ -42,6 +45,8 @@ package = false
 # The relative value is stored in uv.lock as `exclude-newer-span`; older uv cannot read it.
 exclude-newer = "14 days"
 required-version = ">=0.13.9"
+# Both groups are installed by `uv sync`, locally and in CI; `poe audit` exports all groups.
+default-groups = ["dev", "ingestion"]
 # Install wheels only: never run a package's build code at install time. A platform
 # without a matching wheel fails instead of building from source.
 no-build = true
