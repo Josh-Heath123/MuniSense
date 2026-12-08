@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-08, on branch `docs/p4-gate-report`._
+_Last updated: 2026-12-08, on branch `chore/w33-postgres-digest`._
 
 ## Now
 
@@ -220,6 +220,7 @@ Each task is one branch and one pull request, about half a day. Unless a task sa
 
 | Task | Evidence |
 | --- | --- |
+| W33 `postgres:17` digest (E65) | PR #73: `ci.yml` and `docker-compose.yml` together, from `b60e90042aa6…` (17.12, built 2026-11-18) to `97fb53376be3…` (17.12, amd64 built 2026-11-24 04:29:59Z; still the `postgres:17` tag on 2026-12-08). `dpkg-query` in both images: glibc 2.41-12+deb13u4 to deb13u5, krb5 1.21.3-5+deb13u1 to deb13u2, zlib to 1:1.3.dfsg+really1.3.1-1+deb13u1, OpenSSL 3.5.7-1~deb13u3 to 3.5.9-1~deb13u1, libpq5 18.7 to 19.0, postgresql-common 295 to 297, base-files deb13u7 to deb13u8; the Debian changelog lines (14 glibc, 18 krb5, 2 zlib CVEs) quoted as command output in the PR. New `tests/unit/test_postgres_pins.py`: fails with only `docker-compose.yml` moved, passes with both. Local database recreated on the new image (same 17.12, same volume); `poe verify` 1,528 passed, 100% coverage |
 | P4-15 Gate report | `docs/reports/2026-12-08-P4-gate.md`, PR #72. Every roadmap P4 exit criterion mapped to its evidence; mutation testing over `domain.billing` and the time-of-use code (PR #71, 88.7%, per-module scores in `docs/quality/mutation-p4-15.md`); TD-7 pin review; `poe check` 44.9 s, median of five, over the 35 s limit (W37); the Homeflex record time (TD-14). code-reviewer and security-reviewer CHANGES REQUIRED, then APPROVE. The architect reviewed it; the owner approved the P4 gate (E65) |
 | W31 `poe check` breakdown (E62) | `docs/reports/2026-12-07-W31-poe-check-breakdown.md`, a report only. `poe check` takes 29.0 s (median of five; limit 35 s). pytest is about 26 s of it: about 11 s collection, 8.8 s in test calls, about 6 s other. ruff 0.6 s, mypy 1.5 s. importtime shows 640 modules imported in 1.45 s. cProfile puts about 8 s of collection in `stat` and `lstat` calls on `/mnt/c` (5,056 and 4,412 calls) and 3.0 s in Hypothesis's local-constants scan. Options are listed for a future decision; none is proposed |
 | W24 `postgres:17` digest (E59) | PR #68 (`e3609de`): `ci.yml` and `docker-compose.yml` together, from `0d938e97…` (amd64 built 2026-11-12) to `b60e90042aa6…` (17.12, amd64 built 2026-11-18). **Correction:** the P2 gate report called it a base-image rebuild with security fixes. That was wrong: both pins have the same `debian:trixie-slim` base (`7378260c…`). The move brings docker-library/postgres `ac9627dc` (gosu 1.20; the `/run/postgresql` move, which does not affect TCP connections). Local container recreated (volume from 2026-11-17 reused); `poe verify` 1502 passed, `db-rebuild` and `demo` fine; CI run 47829954450 green. code-reviewer APPROVE, then APPROVE on re-review; security-reviewer APPROVE. The Debian refresh (`97fb5337…`) is listed for the P4 gate's TD-7 review |
