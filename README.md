@@ -141,7 +141,7 @@ Every pull request is reviewed by an independent code-review agent before it is 
 
 Pull requests are merged only when continuous integration is green, and GitHub enforces it: a ruleset on `main` requires a pull request and the green CI check, and blocks force pushes ([ADR-0014](docs/adr/0014-github-ruleset-protects-main.md)). A pull request that publishes tariff data may change nothing outside `data/` (checked in CI), and by a working rule the owner approves each one.
 
-Mutation testing measures whether the billing engine's tests catch injected bugs. It was last run at the P2 gate (90.2%, unchanged since Phase 1), and is re-run before each phase gate that changes the engine or its tests.
+Mutation testing measures whether the billing engine's tests catch injected bugs. It was last run at the P4 gate over the billing engine and the time-of-use code (88.7%; 90.5% on the billing engine alone), and is re-run before each phase gate that changes the engine or its tests.
 
 The rules are in [`CLAUDE.md`](CLAUDE.md).
 
