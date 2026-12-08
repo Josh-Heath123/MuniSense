@@ -1,11 +1,11 @@
 # Status
 
-_Last updated: 2026-12-08, on branch `docs/w37-report`._
+_Last updated: 2026-12-08, on branch `docs/w36-p5-adr`._
 
 ## Now
 
 - **Last gate:** P4 Time-of-use and demand, approved on 2026-12-08 (E65). P2 approved on 2026-11-21 (E59). P1 approved on 2026-11-18 (E40), P0 on 2026-11-17 (W4).
-- **Phase:** P4 closed (E65). #72 merged (E65). W33 done (#73). W37 done (#74; `poe check` 34.0 s, median of five on `main`). Next, in order (E65), each in its own pull request: W35 (uv 0.13.10 and setup-uv v10.4.0, from about 2026-12-08 21:15Z); W36: P5 prerequisites only, the P5 API ADR and a plan for the roadmap's pre-P5 items, then **stop** for the architect's review and the owner's approval. No P5 code yet. The owner continues W11 for P3.
+- **Phase:** P4 closed (E65). #72 merged (E65). W33 done (#73). W37 done (#74; `poe check` 34.0 s, median of five on `main`). W36 drafted: ADR-0017 (Proposed) and `docs/reports/2026-12-08-pre-P5-plan.md`; **stopped** for the architect's review and the owner's approval (E65). No P5 code. Still to do: W35 (uv 0.13.10 and setup-uv v10.4.0), from about 2026-12-08 21:15Z. The owner continues W11 for P3.
 - **Blocked on:** nothing.
 - **Design checkpoint:** P1-10 report written and reviewed by the architect; decisions E34 to E39 recorded.
 
@@ -13,6 +13,8 @@ _Last updated: 2026-12-08, on branch `docs/w37-report`._
 
 | ID | Question | Recommendation |
 | --- | --- | --- |
+| ADR-0017 | The P5 REST API v1 (Proposed): endpoints, a committed OpenAPI contract, fixed-text parsers instead of FastAPI's input-echoing validation, RFC 9457 errors, hashed `msk_` keys, in-process rate limits, a usage-count table, standard-library JSON logs. **Includes an ADR-0008 decision: P5 stores no contact details for pilot organisations** (opaque labels only) | Accept after the architect's review |
+| Pre-P5 plan | `docs/reports/2026-12-08-pre-P5-plan.md`: (b) `uv_build` 0.13.9 as the build backend (MIT OR Apache-2.0, no transitive packages; uv builds it directly, nothing downloaded); (c) pypdf into an `ingestion` dependency group (default for local and CI); (d) a procedure for urgent fixes younger than 14 days (`[tool.uv.exclude-newer-package]`, owner approval, a tech-debt row, removed after 14 days) | Approve all three |
 | W34 | The repository is **public** (read on 2026-12-07 and 2026-12-08; nothing changed). Five register items are marked "before the repository is ever made public", and E59 kept the owner's purchase figures on the basis that it is private: keep it public and settle them, or make it private again | Make it private again (b) unless it was made public on purpose; the owner's decision, no setting changed |
 | W11 | Ekurhuleni household receipts and bills for P3 (E42): continue recruiting, or revisit the pilot municipality (option c). If household data arrives, Claude Code tells the owner so P3 can be reconsidered (E59) | Continue recruiting |
 
