@@ -6,32 +6,50 @@ These tests are the control:
 
 - every module of `munisense.services` (the only entry point for interfaces) is imported in
   a fresh interpreter, and pypdf must not be loaded. P5 extends the list to `munisense.api`.
-- pypdf is declared only in the `ingestion` dependency group, never as a runtime
-  dependency, and that group is a default group, so local and CI installs keep it.
+  This proves import time only: a code path that imports pypdf lazily inside a function
+  (as `ingestion.pdf_text` does, in its child process) is not caught. P5 checks that the
+  API cannot reach the citation check at run time.
+- pypdf is declared only in the `ingestion` dependency group, never as a runtime or
+  optional dependency or in another group, and that group is a default group, so local
+  and CI installs keep it.
 """
 
+import json
+import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 
-# Imports every module under the given packages, then prints the loaded pypdf modules.
+# Imports every module under the given packages, then prints the munisense and pypdf modules
+# loaded. `src` goes first on the path, so no other copy of the package can be imported.
 _PROBE = """
-import importlib, pkgutil, sys
+import importlib, json, pkgutil, sys
 sys.path.insert(0, sys.argv[1])
 for name in sys.argv[2:]:
     package = importlib.import_module(name)
     for info in pkgutil.walk_packages(package.__path__, name + "."):
         importlib.import_module(info.name)
-print(sorted(m for m in sys.modules if m == "pypdf" or m.startswith("pypdf.")))
+loaded = sorted(sys.modules)
+print(json.dumps({
+    "munisense": [m for m in loaded if m.startswith("munisense.")],
+    "pypdf": [m for m in loaded if m == "pypdf" or m.startswith("pypdf.")],
+}))
 """
 
 API_ENTRY_PACKAGES = ["munisense.services"]
+# The probe must reach these, or it proves nothing: a services module, and the persistence
+# module on the indirect path the docstring describes.
+MUST_BE_IMPORTED = {"munisense.services.consumption", "munisense.persistence.repository"}
 
 
+@pytest.mark.slow  # a fresh interpreter takes about 2.4 s; runs in `poe verify` and CI
 def test_importing_the_services_layer_never_loads_pypdf() -> None:
     result = subprocess.run(  # noqa: S603  (fixed arguments, our own interpreter)
         [sys.executable, "-c", _PROBE, str(SRC), *API_ENTRY_PACKAGES],
@@ -41,32 +59,44 @@ def test_importing_the_services_layer_never_loads_pypdf() -> None:
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "[]"
+    loaded = json.loads(result.stdout)
+    assert set(loaded["munisense"]) >= MUST_BE_IMPORTED
+    assert loaded["pypdf"] == []
 
 
-def _pyproject() -> dict[str, object]:
+def _pyproject() -> dict[str, Any]:
     return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
-def _names(requirements: object) -> set[str]:
-    assert isinstance(requirements, list)
-    return {
-        str(r).split(";")[0].split("[")[0].split("<")[0].split(">")[0].split("=")[0].strip()
-        for r in requirements
+def _names(requirements: list[str]) -> set[str]:
+    """PEP 503 normalised names of PEP 508 requirement strings."""
+    names = set()
+    for requirement in requirements:
+        match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
+        assert match, requirement
+        names.add(re.sub(r"[-_.]+", "-", match.group(1)).lower())
+    return names
+
+
+def test_names_are_normalised() -> None:
+    assert _names(["PyPDF~=6.21", "py_pdf!=6.0", "pypdf @ https://example.invalid/x.whl"]) == {
+        "pypdf",
+        "py-pdf",
     }
 
 
-def test_pypdf_is_not_a_runtime_dependency() -> None:
+def test_pypdf_is_not_a_runtime_or_optional_dependency() -> None:
     project = _pyproject()["project"]
-    assert isinstance(project, dict)
     assert "pypdf" not in _names(project["dependencies"])
+    for extra in project.get("optional-dependencies", {}).values():
+        assert "pypdf" not in _names(extra)
 
 
-def test_pypdf_is_in_the_ingestion_group_which_is_installed_by_default() -> None:
+def test_pypdf_is_only_in_the_ingestion_group_which_is_installed_by_default() -> None:
     config = _pyproject()
     groups = config["dependency-groups"]
-    assert isinstance(groups, dict)
     assert _names(groups["ingestion"]) == {"pypdf"}
-    tool = config["tool"]
-    assert isinstance(tool, dict)
-    assert set(tool["uv"]["default-groups"]) == {"dev", "ingestion"}
+    for name, group in groups.items():
+        if name != "ingestion":
+            assert "pypdf" not in _names([g for g in group if isinstance(g, str)])
+    assert set(config["tool"]["uv"]["default-groups"]) == {"dev", "ingestion"}
