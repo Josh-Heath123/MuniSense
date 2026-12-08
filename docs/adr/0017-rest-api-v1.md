@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-08 (proposed)
 - **Deciders:** Josh Heath (owner)
-- **Amends, if accepted:** ADR-0012 section 6 ("Nothing else writes the database" becomes "nothing else writes the projection schema"; see section 7 below). It also closes the question ADR-0004 left open: the API has its own schemas, not the domain's models (section 1). It does not change ADR-0015.
+- **Amends, if accepted:** ADR-0012 section 6, two sentences: "Nothing else writes the database" becomes "nothing else writes the `munisense` schema", and "the application role only reads" gains the two exceptions in section 6 below (see section 7). It also closes the question ADR-0004 left open: the API has its own schemas, not the domain's models (section 1). It does not change ADR-0015.
 
 ## Context
 
@@ -65,9 +65,9 @@ Each step happens before the next. Nothing reads the body before step 4.
 2. **Rate limit** (section 4). Over the limit gets 429.
 3. **Content type** must be `application/json` on `POST` endpoints. Anything else gets 415.
 4. **Size, while streaming.** A small ASGI middleware counts the bytes `receive()` delivers and stops at the limit with 413. It does not trust `Content-Length`, so chunked bodies are counted too (a declared length over the limit is refused at once). Nothing calls `request.body()` before this step. uvicorn has no request-body limit of its own, so this middleware is the only one.
-   - **Limit: 1 MiB** (setting `MUNISENSE_API_MAX_BODY_BYTES`), chosen from sizes measured on 2026-12-08 with the real `IntervalReadings` shape (31 days; `"0.123"` used, `"0.045"` exported):
+   - **Limit: 2 MiB** (setting `MUNISENSE_API_MAX_BODY_BYTES`), chosen from sizes measured on 2026-12-08 with the real `IntervalReadings` shape (31 days; `"0.123"` used, `"0.045"` exported; "indented" is `json.dumps(indent=1)`):
 
-     | Interval | Compact JSON, use only | Compact, with exports | Indented, with exports | Parse time (largest) |
+     | Interval | Compact JSON, use only | Compact, with exports | Indented (`indent=1`), with exports | Parse time (largest) |
      | --- | --- | --- | --- | --- |
      | 60 min | 42 KB | 60 KB | 75 KB | under 0.01 s |
      | 30 min | 85 KB | 119 KB | 150 KB | under 0.01 s |
@@ -75,7 +75,7 @@ Each step happens before the next. Nothing reads the body before step 4.
      | 5 min | 509 KB | 714 KB | 902 KB | 0.10 s |
      | 1 min | 2.5 MB | 3.6 MB | 4.5 MB | 0.38 s |
 
-   - So 1 MiB takes a month of 5-minute readings in any layout. **A month of 1-minute to 4-minute readings is refused by size: a scope decision for the owner** (the domain accepts them; the API would not). Send them as hourly or 15-minute sums instead.
+   - Measured the same way, a 5-minute month with exports at 1,017,853 bytes with `indent=2` and 1,249,989 bytes with `indent=4`, so 1 MiB would refuse common pretty-printed layouts. **2 MiB** takes a 5-minute month with 4-space indentation, leaving about 40% to spare, and parsing stays under 0.1 s. **A month of 1-minute to 4-minute readings is refused by size** (a 1-minute month is 2.5 MB compact, without exports): **a scope decision for the owner**. The domain accepts them; the API would not. Send them as 5-minute, 15-minute or hourly readings instead.
 5. **Parse with fixed text.** Each endpoint takes the raw bytes and calls a services parser: `parse_consumption_json`, plus new ones for customer quantities, bill requests, purchases and comparisons, built the same way.
    - The bytes are decoded to text inside the parser, and a failure gets fixed text. A `UnicodeDecodeError`'s own message quotes the offending byte, so it is never shown.
    - Duplicate keys are refused.
@@ -199,10 +199,18 @@ Anything else is refused before any lookup.
 
 ADR-0012 and ADR-0003 make the database a disposable projection of the committed files, and ADR-0015 rebuilds it by refilling the loader's tables in the `munisense` schema. Keys and usage counts are not in the files.
 
-**They live in a separate schema, `access`,** created by its own migration:
+**They live in a separate schema, `access`.** Only the superuser bootstrap can create schemas: the migration role lacks CREATE on the database (`persistence/bootstrap.py`; ADR-0015). So:
+- `poe db-bootstrap` creates `access`, owned by the migration role, with `REVOKE ALL ON SCHEMA access FROM PUBLIC` and `USAGE` for the application role.
+- A migration creates only the two tables and their grants.
+- The application role's connections pin `search_path` to `munisense`, so code names these tables with their schema (`access.api_key`).
+
+As for rebuilds and amendments:
 - **The loader and `db-rebuild` never touch it.** ADR-0015's schema check is already limited to `munisense` (`pg_tables WHERE schemaname = 'munisense'`), so it is unaffected.
 - **The determinism test is unaffected**, because it dumps only the loader's tables.
-- **ADR-0012 section 6's "Nothing else writes the database"** becomes "Nothing else writes the `munisense` schema". This is the only amendment.
+- **ADR-0012 section 6** is amended in two sentences:
+  - "Nothing else writes the database" becomes "Nothing else writes the `munisense` schema";
+  - "the application role only reads" gains the two exceptions in section 6 (`access.api_usage` writes, `access.api_key` reads).
+- **`alembic downgrade base`**, the drift procedure in `docs/development.md`, would drop the `access` tables and every key with them. The procedure gets a warning, and keys are re-issued afterwards.
 - **Losing the Docker volume loses every key and usage count.** In P5 that is accepted: the owner re-issues keys. Backups are a P9 hosting question.
 
 The overview's data model planned `organisation`, `api_key` and `usage_event`. This ADR has no `organisation` table (the opaque handle only), `api_key`, and `api_usage` as daily counts in place of `usage_event`. The overview is updated if this is accepted.
@@ -250,7 +258,7 @@ The overview's data model planned `organisation`, `api_key` and `usage_event`. T
 | Store pilot contact details with the key | Direct identifiers in the database, with POPIA duties (ADR-0008); not needed to run P5 |
 | Keys and usage in the `munisense` schema | A rebuild (ADR-0015) would refuse them or wipe them; they are not a projection of the files |
 | Rate limits in PostgreSQL or Redis | Redis is another service; PostgreSQL adds a write per request for a one-process local API. Revisit at P9 |
-| A 64 KiB body limit | Refuses even a compact month of 15-minute readings (170 KB, measured) |
+| A 64 KiB or 1 MiB body limit | 64 KiB refuses even a compact month of 15-minute readings (170 KB, measured); 1 MiB refuses a 5-minute month pretty-printed with 4 spaces (1.25 MB, measured) |
 | Contract tests from the same Pydantic models only | Close to circular; offered only as the fallback if `jsonschema` is not approved, with the limitation stated |
 | A rate-limiting or schema-testing framework (slowapi, schemathesis) | Larger dependencies for what a few dozen lines and the committed schema do |
 | structlog and pydantic-settings, as the overview says | Two more dependencies for what the standard library and the existing settings module cover |
