@@ -145,7 +145,7 @@ Anything else is refused before any lookup.
 - **Retention (decided by the owner, E66):**
   - key records: while active, and 13 months after revocation;
   - `api_usage` rows: 13 months;
-  - request logs: not stored by MuniSense in P5. They go to the terminal of a local process and are not redirected to a file (`docs/development.md` says so). Their retention is a P9 hosting question.
+  - request logs: not stored by MuniSense in P5. They go to the terminal of a local process and are not redirected to a file (P5 adds this to `docs/development.md`). Their retention is a P9 hosting question.
 - **How retention is applied: `poe api-access purge`.** P5 builds it **before any pilot key is issued**.
   - Only the owner runs it. Like `issue` and `revoke`, it connects as the migration role, never as the application role, which cannot delete.
   - **Dates, not timestamps.** `api_usage.day` is the request's date in SAST. The purge compares a key's revocation as its SAST date too. Its cutoff is today's SAST date, read by the command (not the domain), less 13 calendar months; when that month has no such day (29 to 31 March, for example), the cutoff is the last day of that month.
@@ -156,7 +156,7 @@ Anything else is refused before any lookup.
   - `api_usage.key_id` references `api_key` with `ON DELETE RESTRICT`, so any row the purge missed fails it loudly instead of being left behind.
   - It prints only the number of rows deleted from each table and the oldest remaining `day` and revocation date, never key ids. A failure is reported by exception type name only (a foreign-key error's detail names the key id).
   - Tests cover the cutoff a day either side, the 31st of a month and 29 February, and a key revoked on the cutoff day with usage on that day.
-  - **When it runs.** The owner runs it at least once a month while any row exists in `access.api_key` or `access.api_usage`, and before each phase gate. `docs/development.md` says so. Each gate report from P5 until the purge runs on a schedule (TD-23, P9) quotes the last run's output.
+  - **When it runs.** The owner runs it at least once a month while any row exists in `access.api_key` or `access.api_usage`, and before each phase gate. P5 adds this to `docs/development.md`. Each gate report from P5 until the purge runs on a schedule (TD-23, P9) quotes the last run's output.
   - **What that delivers.** A row becomes due 13 months after its date and is deleted at the next run, so with monthly runs it is held for at most about 14 months. The 13 months are the point at which data becomes due for deletion, not a guarantee to the day. This was added by Claude Code to the owner's E66 text, for the owner to accept or change.
 - The register row "Pilot organisations' API keys and contact details" is updated to say exactly this. Whether pseudonymous per-organisation data of this kind is personal information under POPIA, and the retention periods, are added to the items needing formal verification.
 
