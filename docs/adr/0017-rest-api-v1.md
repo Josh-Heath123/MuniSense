@@ -1,9 +1,12 @@
 # ADR-0017: Serve the calculation engine through a key-protected REST API v1
 
-- **Status:** Proposed
-- **Date:** 2026-12-08 (proposed)
+- **Status:** Accepted
+- **Date:** 2026-12-08 (proposed; revised after code and security review); 2026-12-08 (accepted by the owner after the architect's review and a recorded re-review, E66)
 - **Deciders:** Josh Heath (owner)
-- **Amends, if accepted:** ADR-0012 section 6, two sentences: "Nothing else writes the database" becomes "nothing else writes the `munisense` schema", and "the application role only reads" gains the two exceptions in section 6 below (see section 7). It also closes the question ADR-0004 left open: the API has its own schemas, not the domain's models (section 1). It does not change ADR-0015.
+- **Relation to other Accepted ADRs:**
+  - It amends two sentences of ADR-0012 section 6 (see section 7). **ADR-0012's text is not edited** (ADR-0001). Only its status line is marked "Section 6 amended by ADR-0017", as ADR-0004, ADR-0006 and ADR-0013 were marked for ADR-0016 (E61). This ADR says what the two sentences mean from now on.
+  - It closes the question ADR-0004 left open: the API has its own schemas, not the domain's models (section 1). ADR-0004's text and status line are unchanged, because nothing in it is replaced.
+  - It does not change ADR-0015.
 
 ## Context
 
@@ -87,7 +90,7 @@ Each step happens before the next. Nothing reads the body before step 4.
      - readings shorter than **5 minutes** are refused (`interval_too_short`);
      - more than **8,928 readings**, a 31-day month of 5-minute readings, are refused (`too_many_readings`).
 
-     The domain accepts any length that divides an hour and up to 44,640 readings (ADR-0016, `MAX_INTERVALS`); the API does not. Without the second limit, the byte guard alone would admit a usage-only request of about 36,000 to 39,000 five-minute readings over several months (about 57 bytes each, compact). So the largest accepted request is bounded by readings, not bytes: 8,928, which is a month of 5-minute readings, or about 93 days of 15-minute readings, or 372 days of hourly ones. **Both limits are a scope decision for the owner.** Shorter readings can be sent as 5-minute, 15-minute or hourly sums, and longer periods in several requests.
+     The domain accepts any length that divides an hour and up to 44,640 readings (ADR-0016, `MAX_INTERVALS`); the API does not. Without the second limit, the byte guard alone would admit a usage-only request of about 36,000 to 39,000 five-minute readings over several months (about 57 bytes each, compact). So the largest accepted request is bounded by readings, not bytes: 8,928, which is a month of 5-minute readings, or about 93 days of 15-minute readings, or 372 days of hourly ones. **Both limits were decided by the owner (E66), to be revisited after the buyer interviews.** Shorter readings can be sent as 5-minute, 15-minute or hourly sums, and longer periods in several requests.
    - **A test** (an AST scan of `src/munisense/api`) fails if `api` calls `validate_json`, `model_validate_json` or `TypeAdapter`. This is the P4-4 check.
 6. **Request-level checks** (period shape; supplier, tariff and version found; version in force): 404 or 422.
 7. **The engine's refusals**, in the order the engine raises them. The order is documented per endpoint and fixed by tests.
@@ -139,10 +142,16 @@ Anything else is refused before any lookup.
 - This is **pseudonymous data about a juristic person, not "no personal information"**:
   - the key records, usage counts and logs that carry key ids are activity records about an organisation the owner can identify;
   - the owner's own mapping from handles to organisations is personal information the owner holds.
-- **Retention, proposed:**
+- **Retention (decided by the owner, E66):**
   - key records: while active, and 13 months after revocation;
   - `api_usage` rows: 13 months;
   - request logs: not stored by MuniSense in P5. They go to the terminal of a local process. Their retention is a P9 hosting question.
+- **How retention is applied: `poe api-access purge`.** P5 builds it **before any pilot key is issued**.
+  - Only the owner runs it. Like `issue` and `revoke`, it connects as the migration role, never as the application role, which cannot delete.
+  - In one transaction it deletes the `access.api_usage` rows whose `day` is more than 13 months before today, then the `access.api_key` records revoked more than 13 months ago. A revoked key cannot gain usage rows (only verified keys are counted), so by then its rows are already gone.
+  - "13 months before" is calendar months, from today's date in SAST, read by the command (not the domain). The rule is tested at its boundary, a day either side.
+  - It prints only the number of rows deleted from each table, never key ids.
+  - The owner runs it at least once a month while any key exists, and before each phase gate. `docs/development.md` says so, and each P5 to P8 gate report states the date of the last run.
 - The register row "Pilot organisations' API keys and contact details" is updated to say exactly this. Whether pseudonymous per-organisation data of this kind is personal information under POPIA, and the retention periods, are added to the items needing formal verification.
 
 **Rate limits.**
@@ -151,6 +160,7 @@ Anything else is refused before any lookup.
 - Counters are keyed only by verified key ids, plus the one shared bucket, so they cannot grow without bound.
 - **Headers.** `RateLimit-Policy` and `RateLimit`, from the IETF httpapi rate-limit header draft, go on every response to an authenticated request. The draft's revision is pinned in the code and the API documentation when P5 builds it, because its syntax has changed between revisions. 429 also carries `Retry-After`.
 - Counters reset on restart and hold for **one process only**. P5 runs one worker; a shared store is a P9 hosting question (tech debt).
+- **Known gap (TD-22, for P9):** authentication comes first (section 2), so a well-formed key with an unknown id costs one database lookup before any rate limit applies. A malformed key costs none. Such a request counts against the shared limit, but even when that limit is used up, the lookup happens before the 429.
 
 **Usage counting.**
 - `api_usage(key_id, day, endpoint, status_class, count)`, upserted once per request after the response.
@@ -176,7 +186,7 @@ Anything else is refused before any lookup.
   In-process tests cannot see the server's logs.
 
 **Libraries.**
-- **Logging: the standard library's `logging`** with a small JSON formatter in `platform`, **not structlog**. `docs/quality/standards.md` and the overview name structlog; they are updated if this is accepted. structlog would be another dependency for what one formatter does.
+- **Logging: the standard library's `logging`** with a small JSON formatter in `platform`, **not structlog**. `docs/quality/standards.md` and the overview name structlog; they are updated in P5. structlog would be another dependency for what one formatter does.
 - **Settings: the existing `platform.settings`, not pydantic-settings**, which the overview names, for the same reason.
 
 **Response headers.** Every response carries `Cache-Control: no-store` (bills carry consumption data) and `X-Content-Type-Options: nosniff`.
@@ -212,13 +222,13 @@ ADR-0012 and ADR-0003 make the database a disposable projection of the committed
 As for rebuilds and amendments:
 - **The loader and `db-rebuild` never touch it.** ADR-0015's schema check is already limited to `munisense` (`pg_tables WHERE schemaname = 'munisense'`), so it is unaffected.
 - **The determinism test is unaffected**, because it dumps only the loader's tables.
-- **ADR-0012 section 6** is amended in two sentences:
-  - "Nothing else writes the database" becomes "Nothing else writes the `munisense` schema";
-  - "the application role only reads" gains the two exceptions in section 6 (`access.api_usage` writes, `access.api_key` reads).
+- **ADR-0012 section 6** is amended in two sentences. Its text is not edited; its status line is marked "Section 6 amended by ADR-0017". From now on:
+  - "Nothing else writes the database" is read as "Nothing else writes the `munisense` schema";
+  - "the application role only reads" is read with the two exceptions in section 6 (`access.api_usage` writes, `access.api_key` reads).
 - **`alembic downgrade base`**, the drift procedure in `docs/development.md`, would drop the `access` tables and every key with them. The procedure gets a warning, and keys are re-issued afterwards.
 - **Losing the Docker volume loses every key and usage count.** In P5 that is accepted: the owner re-issues keys. Backups are a P9 hosting question.
 
-The overview's data model planned `organisation`, `api_key` and `usage_event`. This ADR has no `organisation` table (the opaque handle only), `api_key`, and `api_usage` as daily counts in place of `usage_event`. The overview is updated if this is accepted.
+The overview's data model planned `organisation`, `api_key` and `usage_event`. This ADR has no `organisation` table (the opaque handle only), `api_key`, and `api_usage` as daily counts in place of `usage_event`. The overview is updated in P5.
 
 ### 8. Not in P5
 
@@ -245,9 +255,11 @@ The overview's data model planned `organisation`, `api_key` and `usage_event`. T
 **Bad:**
 - Replacing FastAPI's body validation means a hand-written parser per endpoint, so there is more code, and its mapping needs tests.
 - In-memory rate limits do not survive a restart or a second worker.
+- A well-formed but unknown key costs a database lookup before any rate limit applies (TD-22, P9).
+- Retention depends on the owner running `poe api-access purge`; nothing runs it on a schedule in P5.
 - The time budget is enforced by bounds and a test, not by a timeout.
 - The API refuses interval readings shorter than 5 minutes, and requests of more than 8,928 readings. The domain accepts both.
-- The `access` schema is the first database state outside the files: it is lost with the volume in P5.
+- The `access` schema is the first database state outside the files: it is lost with the volume in P5 (accepted by the owner, E66).
 - New dependencies beyond ADR-0002's FastAPI: uvicorn with h11 and click, plus dev-only httpx and jsonschema. Each is approved separately.
 
 **Cost now and later:** R0 in P5: local only, open-source dependencies. Hosting, backups, a shared rate-limit store and TLS are P9 decisions and may cost money.
