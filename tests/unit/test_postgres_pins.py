@@ -27,4 +27,5 @@ def test_each_file_names_one_postgres_image_pinned_by_digest() -> None:
 
 def test_ci_and_docker_compose_pin_the_same_postgres_image() -> None:
     ci, compose = (_postgres_images(path) for path in PIN_FILES)
+    assert ci, "ci.yml names no postgres image"
     assert ci == compose
