@@ -52,7 +52,10 @@ no-build = true
 _format-check = "ruff format --check"
 _lint = "ruff check"
 _types = "mypy"
-_fast-tests = "pytest -q -m 'not slow and not db' --no-cov"
+# tests/integration is ignored, not only deselected: its conftest marks every test there `db`,
+# so the same tests run, but its modules, its conftest and the database test support are not
+# imported during collection (W31 option 3, W37).
+_fast-tests = "pytest -q -m 'not slow and not db' --no-cov --ignore=tests/integration"
 
 fmt = { sequence = ["ruff format", "ruff check --fix"], default_item_type = "cmd", help = "Format and auto-fix" }
 check = { sequence = ["_format-check", "_lint", "_types", "_fast-tests"], help = "Lint, type-check and fast tests (the Stop hook runs this)" }
