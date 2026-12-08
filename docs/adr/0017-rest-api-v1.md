@@ -75,7 +75,7 @@ Each step happens before the next. Nothing reads the body before step 4.
      | 5 min | 509 KB | 714 KB | 902 KB | 0.10 s |
      | 1 min | 2.5 MB | 3.6 MB | 4.5 MB | 0.38 s |
 
-   - Measured the same way, a 5-minute month with exports at 1,017,853 bytes with `indent=2` and 1,249,989 bytes with `indent=4`, so 1 MiB would refuse common pretty-printed layouts. **2 MiB** takes a 5-minute month with 4-space indentation, leaving about 40% to spare, and parsing stays under 0.1 s. **A month of 1-minute to 4-minute readings is refused by size** (a 1-minute month is 2.5 MB compact, without exports): **a scope decision for the owner**. The domain accepts them; the API would not. Send them as 5-minute, 15-minute or hourly readings instead.
+   - Measured the same way, a 5-minute month with exports is 1,017,853 bytes with `indent=2` and 1,249,989 bytes with `indent=4`, so 1 MiB would refuse common pretty-printed layouts. **2 MiB** takes a 5-minute month with 4-space indentation, with about 40% to spare. The size limit is **only a byte guard**: at 2 MiB it would admit a compact month of 2-minute readings (1.8 MB with exports), 3-minute or 4-minute readings in any measured layout, and refuse only 1-minute months (2.5 MB compact). Interval length is therefore limited explicitly, in step 5.
 5. **Parse with fixed text.** Each endpoint takes the raw bytes and calls a services parser: `parse_consumption_json`, plus new ones for customer quantities, bill requests, purchases and comparisons, built the same way.
    - The bytes are decoded to text inside the parser, and a failure gets fixed text. A `UnicodeDecodeError`'s own message quotes the offending byte, so it is never shown.
    - Duplicate keys are refused.
@@ -83,11 +83,12 @@ Each step happens before the next. Nothing reads the body before step 4.
    - Only a services error with fixed text and Pydantic's error type codes leaves the parser.
    - Decimals use the domain's `ExactDecimal` grammar (strings only).
    - FastAPI's body validation is not used, and its `RequestValidationError` handler is replaced (section 3).
+   - **Interval readings shorter than 5 minutes are refused** by the API's parser, with a fixed-text 422 and a stable code (`interval_too_short`). The domain accepts any length that divides an hour (ADR-0016), but the API does not, so the largest accepted request is bounded by readings, not by bytes: a 31-day month of 5-minute readings, 8,928 of them. **This is a scope decision for the owner.** Shorter readings can be sent as 5-minute, 15-minute or hourly sums.
    - **A test** (an AST scan of `src/munisense/api`) fails if `api` calls `validate_json`, `model_validate_json` or `TypeAdapter`. This is the P4-4 check.
 6. **Request-level checks** (period shape; supplier, tariff and version found; version in force): 404 or 422.
 7. **The engine's refusals**, in the order the engine raises them. The order is documented per endpoint and fixed by tests.
 
-**Time budget.** Parsing is cheap (table above). The cost is pricing. P5 measures the largest accepted request: a 5-minute month on a comparison of N tariffs, the time-of-use classifier included. N and the size limit are set so that it prices in under **2 s** on the owner's machine. A test on that request fails if it takes longer than an agreed multiple of that time on CI. There is **no pre-emptive timeout**, because CPU-bound pricing in one worker cannot be interrupted safely. The bounds on input are the control, and the single-worker limit is recorded.
+**Time budget.** Parsing is cheap (table above). The cost is pricing. P5 measures the largest accepted request, which the interval limit in step 5 makes a 31-day month of 5-minute readings (8,928), priced on a comparison of N tariffs, the time-of-use classifier included. N and the size limit are set so that it prices in under **2 s** on the owner's machine. A test on that request fails if it takes longer than an agreed multiple of that time on CI. There is **no pre-emptive timeout**, because CPU-bound pricing in one worker cannot be interrupted safely. The bounds on input are the control, and the single-worker limit is recorded.
 
 ### 3. Errors
 
@@ -241,7 +242,7 @@ The overview's data model planned `organisation`, `api_key` and `usage_event`. T
 - Replacing FastAPI's body validation means a hand-written parser per endpoint, so there is more code, and its mapping needs tests.
 - In-memory rate limits do not survive a restart or a second worker.
 - The time budget is enforced by bounds and a test, not by a timeout.
-- Months of 1-minute to 4-minute readings are refused.
+- Interval readings shorter than 5 minutes are refused by the API (the domain accepts them).
 - The `access` schema is the first database state outside the files: it is lost with the volume in P5.
 - New dependencies beyond ADR-0002's FastAPI: uvicorn with h11 and click, plus dev-only httpx and jsonschema. Each is approved separately.
 
