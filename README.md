@@ -17,7 +17,7 @@ Software and AI agents need exact answers that can be traced back to the page th
 
 ## What it does now
 
-Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use and demand, is in progress while Phase 3 waits for Ekurhuleni household bills and receipts. MuniSense is a Python library with a local database; there is no API or user interface yet.
+Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use and demand, is built and its gate was requested on 2026-12-08; Phase 3 waits for Ekurhuleni household bills and receipts. MuniSense is a Python library with a local database; there is no API or user interface yet.
 
 | Capability | Status |
 | --- | --- |
@@ -27,7 +27,12 @@ Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use 
 | Billing periods split across months, tariff versions, seasons and VAT changes, pro-rated by a named policy | Built |
 | Prepaid purchases: the kWh a rand amount buys, given the month's earlier purchases | Built |
 | City of Ekurhuleni 2026/27 Tariff B (Residential) and the SARS VAT rate, published with a citation per value | Built; values checked by hand by the owner are `verified`; VAT treatment, season dates and the rounding and billing policies `estimated` |
-| Versioned storage, the publish step, an automatic citation check, publication guards | Built (P2, gate pending) |
+| Versioned storage, the publish step, an automatic citation check, publication guards | Built |
+| Time-of-use calendars (seasons, day types, holidays) and time-of-use energy, priced from each season's own rates and hours | Built (P4, gate requested) |
+| Export credit for energy fed back, capped by use per period each calendar month | Built (P4, gate requested) |
+| Demand and capacity charges per kVA per month (one `QuantityCharge` type) | Built (P4, gate requested); no published tariff uses it yet |
+| Time-of-use use as kWh per period, or as interval readings classified by the calendar | Built (P4, gate requested) |
+| Eskom Homeflex 1 to 4 for 2026/27, published with a citation per value | Built; values checked by hand by the owner are `verified`; VAT treatments, the legacy charge and the rounding and billing policies `estimated` |
 | REST API, staff console, MCP server for AI agents | Planned (P5, P6, P7) |
 
 ### An example from the real tariff
@@ -53,10 +58,10 @@ This table is the engine's own output, read from the published data through the 
 
 ## Engineering highlights
 
-Figures are from the [P2 gate report](docs/reports/2026-11-20-P2-gate.md).
+Figures are from the [P4 gate report](docs/reports/2026-12-08-P4-gate.md).
 
-- **1,170 tests, 100% line and branch coverage** of the code built so far, run in CI on every pull request.
-- **90.2% mutation score** on the billing engine: 1,380 of 1,530 injected bugs caught. Re-run at the P2 gate with the same result. Every surviving mutant is reviewed and listed in [mutation-p1-15.md](docs/quality/mutation-p1-15.md).
+- **1,526 tests, 100% line and branch coverage** of the code built so far, run in CI on every pull request.
+- **88.7% mutation score** on the billing engine and the time-of-use code: 2,582 of 2,910 injected bugs caught (90.5% on the billing engine alone). Every surviving mutant is reviewed and listed in [mutation-p4-15.md](docs/quality/mutation-p4-15.md).
 - **No floats, no silent rounding.** Arithmetic is exact or refused. Rounding happens only at points a supplier's policy names ([ADR-0005](docs/adr/0005-decimal-money-and-rounding-policies.md), [ADR-0011](docs/adr/0011-pro-rating-quantisation-point.md)). Tests: [`test_money.py`](tests/unit/domain/money/test_money.py), [`test_rounding.py`](tests/unit/domain/money/test_rounding.py).
 - **A citation on every value.** Each value has its own citation and status, and every result reports the weakest status of what it used ([ADR-0006](docs/adr/0006-provenance-and-verification-status.md); [`test_cited_values.py`](tests/unit/domain/citations/test_cited_values.py)).
 - **A pure domain.** The calculation core does no I/O and imports only the standard library and Pydantic. This is enforced by import-linter and a purity test ([ADR-0004](docs/adr/0004-declarative-tariff-components.md); [`test_domain_purity.py`](tests/unit/test_domain_purity.py)).
@@ -118,7 +123,7 @@ Arrows point at what a module may use; only the interface, service and domain ed
 | P1 | Calculation core | Built (gate 2026-11-18) |
 | P2 | Versioned storage, provenance, citation check, publishing | Built (gate 2026-11-21) |
 | P3 | Ekurhuleni pilot: schedules loaded, golden cases from real bills and receipts | Planned |
-| P4 | Time-of-use and demand | In progress |
+| P4 | Time-of-use and demand | Built (gate requested 2026-12-08) |
 | P5 | REST API v1 | Planned |
 | P6 | Staff console | Planned |
 | P7 | MCP server for AI agents | Planned |
