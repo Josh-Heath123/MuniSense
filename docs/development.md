@@ -28,6 +28,8 @@ Everything runs inside WSL2 (Ubuntu), so local development matches CI and future
    ```
    Then start every session with `munisense` followed by `claude`.
 
+   **Never run `uv sync --no-default-groups` (or `--no-group`) in this environment:** `uv sync` is exact, so it would remove the development tools and pypdf. An install without them (the API-only install, P5) goes in its own environment, with `UV_PROJECT_ENVIRONMENT` set to another path in the same command.
+
    **Careful:** `UV_PROJECT_ENVIRONMENT` applies to every uv project in that shell. A `uv sync` (or a `uv run` that syncs) in any **other** project directory re-syncs MuniSense's environment to that project and removes MuniSense's packages (it happened once, on 2026-12-08). Before running uv elsewhere, `unset UV_PROJECT_ENVIRONMENT` in the same command. To repair, run `uv sync --locked` in this repository.
 6. **Optional system tools** for documents and assets:
    - `poppler-utils` renders scanned PDF pages (E30).
@@ -40,7 +42,7 @@ Everything runs inside WSL2 (Ubuntu), so local development matches CI and future
 ```bash
 cp .env.example .env        # optional: local settings (the defaults work)
 docker compose up -d db     # PostgreSQL 17: databases munisense_dev and munisense_test (needed from P2)
-uv sync                     # install locked dependencies
+uv sync                     # install locked dependencies, with the dev and ingestion (pypdf) groups
 uv run poe db-bootstrap     # once per volume, after uv sync: the two roles, the munisense schema, btree_gist
 uv run alembic upgrade head # the schema, as the migration role (MUNISENSE_MIGRATION_DATABASE_URL)
 uv run poe db-rebuild      # the schema, then every table rebuilt from data/ (*_dev or *_test only)
