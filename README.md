@@ -28,10 +28,10 @@ Phase 2, versioned storage, passed its gate on 2026-11-21. Phase 4, time-of-use 
 | Prepaid purchases: the kWh a rand amount buys, given the month's earlier purchases | Built |
 | City of Ekurhuleni 2026/27 Tariff B (Residential) and the SARS VAT rate, published with a citation per value | Built; values checked by hand by the owner are `verified`; VAT treatment, season dates and the rounding and billing policies `estimated` |
 | Versioned storage, the publish step, an automatic citation check, publication guards | Built |
-| Time-of-use calendars (seasons, day types, holidays) and time-of-use energy, priced from each season's own rates and hours | Built (P4, gate requested) |
-| Export credit for energy fed back, capped by use per period each calendar month | Built (P4, gate requested) |
-| Demand and capacity charges per kVA per month (one `QuantityCharge` type) | Built (P4, gate requested); no published tariff uses it yet |
-| Time-of-use use as kWh per period, or as interval readings classified by the calendar | Built (P4, gate requested) |
+| Time-of-use calendars (seasons, day types, holidays) and time-of-use energy, priced from each season's own rates and hours | Built (P4) |
+| Export credit for energy fed back, capped by use per period each calendar month | Built (P4) |
+| Demand and capacity charges per kVA per month (one `QuantityCharge` type) | Built (P4); no published tariff uses it yet |
+| Time-of-use use as kWh per period, or as interval readings classified by the calendar | Built (P4) |
 | Eskom Homeflex 1 to 4 for 2026/27, published with a citation per value | Built; values checked by hand by the owner are `verified`; VAT treatments, the legacy charge and the rounding and billing policies `estimated` |
 | REST API, staff console, MCP server for AI agents | Planned (P5, P6, P7) |
 
@@ -123,7 +123,7 @@ Arrows point at what a module may use; only the interface, service and domain ed
 | P1 | Calculation core | Built (gate 2026-11-18) |
 | P2 | Versioned storage, provenance, citation check, publishing | Built (gate 2026-11-21) |
 | P3 | Ekurhuleni pilot: schedules loaded, golden cases from real bills and receipts | Planned |
-| P4 | Time-of-use and demand | Built (gate requested 2026-12-08) |
+| P4 | Time-of-use and demand | Built (gate 2026-12-08) |
 | P5 | REST API v1 | Planned |
 | P6 | Staff console | Planned |
 | P7 | MCP server for AI agents | Planned |
