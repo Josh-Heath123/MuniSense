@@ -83,12 +83,16 @@ Each step happens before the next. Nothing reads the body before step 4.
    - Only a services error with fixed text and Pydantic's error type codes leaves the parser.
    - Decimals use the domain's `ExactDecimal` grammar (strings only).
    - FastAPI's body validation is not used, and its `RequestValidationError` handler is replaced (section 3).
-   - **Interval readings shorter than 5 minutes are refused** by the API's parser, with a fixed-text 422 and a stable code (`interval_too_short`). The domain accepts any length that divides an hour (ADR-0016), but the API does not, so the largest accepted request is bounded by readings, not by bytes: a 31-day month of 5-minute readings, 8,928 of them. **This is a scope decision for the owner.** Shorter readings can be sent as 5-minute, 15-minute or hourly sums.
+   - **Two limits on interval readings**, each a fixed-text 422 with a stable code. Both are checked in the parser, before any pricing or conversion, the comparison service's per-part conversion included. Tests show that each refusal comes before any engine call.
+     - readings shorter than **5 minutes** are refused (`interval_too_short`);
+     - more than **8,928 readings**, a 31-day month of 5-minute readings, are refused (`too_many_readings`).
+
+     The domain accepts any length that divides an hour and up to 44,640 readings (ADR-0016, `MAX_INTERVALS`); the API does not. Without the second limit, the byte guard alone would admit a usage-only request of about 36,000 to 39,000 five-minute readings over several months (about 57 bytes each, compact). So the largest accepted request is bounded by readings, not bytes: 8,928, which is a month of 5-minute readings, or about 93 days of 15-minute readings, or 372 days of hourly ones. **Both limits are a scope decision for the owner.** Shorter readings can be sent as 5-minute, 15-minute or hourly sums, and longer periods in several requests.
    - **A test** (an AST scan of `src/munisense/api`) fails if `api` calls `validate_json`, `model_validate_json` or `TypeAdapter`. This is the P4-4 check.
 6. **Request-level checks** (period shape; supplier, tariff and version found; version in force): 404 or 422.
 7. **The engine's refusals**, in the order the engine raises them. The order is documented per endpoint and fixed by tests.
 
-**Time budget.** Parsing is cheap (table above). The cost is pricing. P5 measures the largest accepted request, which the interval limit in step 5 makes a 31-day month of 5-minute readings (8,928), priced on a comparison of N tariffs, the time-of-use classifier included. N and the size limit are set so that it prices in under **2 s** on the owner's machine. A test on that request fails if it takes longer than an agreed multiple of that time on CI. There is **no pre-emptive timeout**, because CPU-bound pricing in one worker cannot be interrupted safely. The bounds on input are the control, and the single-worker limit is recorded.
+**Time budget.** Parsing is cheap (table above). The cost is pricing. P5 measures the largest accepted request, which the reading limits in step 5 cap at 8,928 readings (a 31-day month of 5-minute readings, the largest single bill with exports), priced on a comparison of N tariffs, the time-of-use classifier included. N and the size limit are set so that it prices in under **2 s** on the owner's machine. A test on that request fails if it takes longer than an agreed multiple of that time on CI. There is **no pre-emptive timeout**, because CPU-bound pricing in one worker cannot be interrupted safely. The bounds on input are the control, and the single-worker limit is recorded.
 
 ### 3. Errors
 
@@ -242,7 +246,7 @@ The overview's data model planned `organisation`, `api_key` and `usage_event`. T
 - Replacing FastAPI's body validation means a hand-written parser per endpoint, so there is more code, and its mapping needs tests.
 - In-memory rate limits do not survive a restart or a second worker.
 - The time budget is enforced by bounds and a test, not by a timeout.
-- Interval readings shorter than 5 minutes are refused by the API (the domain accepts them).
+- The API refuses interval readings shorter than 5 minutes, and requests of more than 8,928 readings. The domain accepts both.
 - The `access` schema is the first database state outside the files: it is lost with the volume in P5.
 - New dependencies beyond ADR-0002's FastAPI: uvicorn with h11 and click, plus dev-only httpx and jsonschema. Each is approved separately.
 
