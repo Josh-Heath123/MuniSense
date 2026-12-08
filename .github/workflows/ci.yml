@@ -33,8 +33,8 @@ jobs:
       MUNISENSE_TEST_MIGRATION_DATABASE_URL: postgresql://munisense_migration:ci-only-not-a-secret@localhost:5432/munisense_test
     services:
       postgres:
-        # Pinned by digest (multi-arch index of postgres:17, 17.12, built 2026-11-18; W24).
-        image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+        # Pinned by digest (multi-arch index of postgres:17, 17.12, built 2026-11-24; W33).
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           # CI-only throwaway credentials for a database that lives for one run.
           POSTGRES_USER: munisense
