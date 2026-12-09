@@ -1,16 +1,20 @@
-"""The build backend is `uv_build`, and uv always builds the project itself (pre-P5 item 1, E66).
+"""The build backend is `uv_build`, and every accepted uv is in its range (pre-P5 item 1, E66).
 
 uv builds a project directly, with its own copy of the backend and nothing downloaded, only
-when its own version lies inside the `uv_build` range. Build requirements are not recorded in
-`uv.lock`, so a uv outside that range would download `uv_build` (a wheel with a native
-binary) unlocked and unhashed, and run it. `required-version` refuses any such uv, so its
-range must lie inside the `uv_build` range, with an upper bound.
+when its own version lies inside the `uv_build` range and the project configuration is one its
+built-in backend supports (uv's documented behaviour; shown with uv 0.13.10, locally and in CI).
+Build requirements are not recorded in `uv.lock`, so a uv outside that range would download
+`uv_build` (a wheel with a native binary) unlocked and unhashed, and run it. `required-version`
+refuses any such uv, so its range must lie inside the `uv_build` range, with an upper bound.
+This test checks the version ranges only; it cannot see a fallback to a downloaded backend.
 """
 
 import re
 import tomllib
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CLAUSE = re.compile(r"^\s*(?P<op>>=|<)\s*(?P<version>[0-9]+(?:\.[0-9]+)*)\s*$")
@@ -38,14 +42,14 @@ def _padded(version: Version) -> Version:
     return version + (0,) * (3 - len(version))
 
 
-def test_ranges_are_read_strictly() -> None:
+def test_a_range_is_read() -> None:
     assert _range(">=0.13.10,<0.14") == ((0, 13, 10), (0, 14))
-    for bad in (">=0.13.10", "~=0.13.10", ">=0.13.10,<0.14,<0.15", "==0.13.10"):
-        try:
-            _range(bad)
-        except AssertionError:
-            continue
-        raise AssertionError(f"{bad!r} was accepted")
+
+
+@pytest.mark.parametrize("bad", [">=0.13.10", "~=0.13.10", ">=0.13.10,<0.14,<0.15", "==0.13.10"])
+def test_other_specifiers_are_refused(bad: str) -> None:
+    with pytest.raises(AssertionError):
+        _range(bad)
 
 
 def test_the_build_backend_is_uv_build_with_a_bounded_range() -> None:
