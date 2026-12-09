@@ -23,7 +23,9 @@ LOWER_BOUND = re.compile(r">=\s*(?P<version>[0-9]+(?:\.[0-9]+)*)")
 
 
 def _setup_uv_inputs() -> dict[str, str]:
-    steps = SETUP_UV_STEP.findall(CI.read_text(encoding="utf-8"))
+    text = CI.read_text(encoding="utf-8")
+    assert text.count("astral-sh/setup-uv") == 1, "ci.yml must install uv exactly once"
+    steps = SETUP_UV_STEP.findall(text)
     assert len(steps) == 1, "ci.yml must install uv exactly once, pinned by commit SHA"
     return {m["key"]: m["value"].strip().strip('"') for m in INPUT.finditer(steps[0])}
 

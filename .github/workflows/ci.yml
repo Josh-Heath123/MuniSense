@@ -60,6 +60,8 @@ jobs:
         # (tests/unit/test_uv_pins.py). setup-uv v10.4.0 has no bundled checksum for
         # 0.13.10, so the SHA-256 of uv-x86_64-unknown-linux-gnu.tar.gz is supplied and
         # required (checked against the release's .sha256 file and GitHub's asset digest, W35).
+        # setup-uv downloads from Astral's mirror; the checksum makes the source irrelevant.
+        # Refresh the checksum whenever `version` moves: a stale one fails the run.
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.10"
