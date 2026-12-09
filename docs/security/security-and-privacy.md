@@ -18,7 +18,7 @@
 | Dependency vulnerability audit (`uv run poe audit`): pip-audit on the exported lock, every locked package for every platform, hashes required | P0 | built; runs in CI on every pull request and push to main (P0-6) |
 | CI on GitHub Actions: a fresh GitHub-hosted runner per run, with the uv package cache restored from the GitHub Actions cache (scoped per branch; installs checked against the lock's hashes). Actions pinned to commit SHAs in `ci.yml`, required by the repository settings (E22) and the `postgres:17` image pinned by digest. Read-only `GITHUB_TOKEN`, checkout without persisted credentials, `UV_LOCKED=1`; no repository secrets, only the read-only `GITHUB_TOKEN`. Fork pull requests do not run workflows (repository Actions settings, read with `gh api` during review; not enforced by this file) | P0 | built (P0-6) |
 | Merges to `main` need a pull request and the green "verify and audit" check, enforced by a GitHub ruleset ("protect main", active, no bypass; GitHub Pro; E52); force pushes and deletion of `main` are blocked. Zero approvals are required: the owner's review is a working rule. CI runs the pull request's own code, so a pull request that changes CI or the guards could still weaken them; the owner's review is the control | P2 | built (GitHub setting) |
-| Locked, hash-verified dependencies from PyPI only; wheels only (`no-build`, so no dependency's build code runs at install); the lock ignores releases younger than 14 days (`exclude-newer`). Gaps: the cutoff is relative and not recorded as a date in the lock. Since E23 the 14-day rule also applies to tools (uv, GitHub Actions, Docker images, pre-commit tools) by process, not by any automatic check; a younger release is adopted only for a security fix, stated in the pull request. uv 0.13.9 predated the rule and was kept by the owner (W5, E23); since W35, CI and `required-version` use uv 0.13.10 (fixes GHSA-vjvj-3m3f-fgmm, low), and CI's uv download is checked against a supplied SHA-256 (`require-checksums`). **Build backend (pre-P5 item 1, E66):** the project itself is built at every `uv sync` by `uv_build`; build requirements are not in `uv.lock` and not hash-checked, so uv must build directly with its built-in backend, which it does when its own version is inside the `uv_build` range (`>=0.13.9,<0.14`) and the project configuration is compatible; `required-version` (`>=0.13.10,<0.14`) keeps every accepted uv inside the range (`tests/unit/test_build_backend.py`). Shown with uv 0.13.10 locally (`Performing direct build`), and inferred from CI's log; expected, from uv's documented behaviour, for every uv in the range. Gaps: nothing automatic checks that the build stays direct (an incompatible configuration would fall back to downloading `uv_build`); any other build frontend (`pip install .`, `python -m build`, an IDE, a future image not built with uv) downloads `uv_build` unlocked and unhashed without the 14-day delay, so only uv is used (`standards.md`: no `pip install`); whether `exclude-newer` applies to build requirements is untested. pre-commit hooks run locked tools only. CI actions and the Postgres image are pinned (P0-6) but not updated automatically (TD-7); the repository settings require actions pinned to a full commit SHA (owner, E22) | P0 | built (P0-3) |
+| Locked, hash-verified dependencies from PyPI only; wheels only (`no-build`, so no dependency's build code runs at install); the lock ignores releases younger than 14 days (`exclude-newer`). Gaps: the cutoff is relative and not recorded as a date in the lock. Since E23 the 14-day rule also applies to tools (uv, GitHub Actions, Docker images, pre-commit tools) by process, not by any automatic check; a younger release is adopted only for a security fix, stated in the pull request, by the procedure in "Urgent security fixes younger than the 14-day window" below. uv 0.13.9 predated the rule and was kept by the owner (W5, E23); since W35, CI and `required-version` use uv 0.13.10 (fixes GHSA-vjvj-3m3f-fgmm, low), and CI's uv download is checked against a supplied SHA-256 (`require-checksums`). **Build backend (pre-P5 item 1, E66):** the project itself is built at every `uv sync` by `uv_build`; build requirements are not in `uv.lock` and not hash-checked, so uv must build directly with its built-in backend, which it does when its own version is inside the `uv_build` range (`>=0.13.9,<0.14`) and the project configuration is compatible; `required-version` (`>=0.13.10,<0.14`) keeps every accepted uv inside the range (`tests/unit/test_build_backend.py`). Shown with uv 0.13.10 locally (`Performing direct build`), and inferred from CI's log; expected, from uv's documented behaviour, for every uv in the range. Gaps: nothing automatic checks that the build stays direct (an incompatible configuration would fall back to downloading `uv_build`); any other build frontend (`pip install .`, `python -m build`, an IDE, a future image not built with uv) downloads `uv_build` unlocked and unhashed without the 14-day delay, so only uv is used (`standards.md`: no `pip install`); whether `exclude-newer` applies to build requirements is untested. pre-commit hooks run locked tools only. CI actions and the Postgres image are pinned (P0-6) but not updated automatically (TD-7); the repository settings require actions pinned to a full commit SHA (owner, E22) | P0 | built (P0-3) |
 | guard_bash.py blocks the common forms of `git push` to `main`, and fails closed if it crashes (18 tests in `test_guard_bash.py`). Known gaps: pushes driven only by git configuration, and commands hidden in `bash -c`, `eval` or scripts. A pre-commit pre-push hook (P0-5) refuses a push whose remote ref is `refs/heads/main` and fails closed when the ref is unknown. pre-commit gives the hook only the first ref of a push, so it does **not** catch: deleting `main`; multi-ref pushes (`--all`, `--mirror`, several refspecs, configured `remote.<name>.push` refspecs) where `main` is not first; or pushes whose commits are already on an origin ref while the local view of `main` is stale (no hook runs at all). It is per clone and can be bypassed (`--no-verify`, `SKIP=`, `core.hooksPath`). "Changes reach `main` only through a pull request the owner merges" is a process rule, not an enforced control: there is no branch protection *Since E52, merging to `main` is also enforced by a GitHub ruleset (a pull request and green CI).* | P0 | built (PR #2; pre-push hook P0-5). A real push to `main` was refused on a throwaway local remote (P0-7, run by the owner); the gaps are accepted as TD-9 (E21) |
 | Local PostgreSQL bound to `127.0.0.1` only (checked with `docker port`). The committed passwords in `docker-compose.yml`, `.env.example` and `ci.yml` are throwaway local or CI values: they protect nothing and must never be used anywhere else. Real credentials belong only in the git-ignored secret settings file: `.gitignore` keeps that file out of commits, and gitleaks flags secret-like values in staged changes and in CI history. The database user is a PostgreSQL superuser (see the P2 note in `status.md`). The image digest is pinned in both `ci.yml` and `docker-compose.yml` | P0 | built (P0-4) |
 | Claude Code guard hooks (destructive commands, secrets): best-effort only. Each hook was seen firing on chosen examples inside WSL (P0-7; `docs/reports/2026-11-17-P0-7-hook-evidence.md`). Known gaps: commands hidden in `bash -c`, `eval` or scripts get past guard_bash; guard_bash matches text, not intent, so it also blocks harmless mentions (TD-8) and does not stop secret reads made another way; guard_files covers Edit and Write only (TD-3), judges ADRs by the last-fetched `main` (TD-1) and allows any edit containing "Superseded by" (TD-2); its secret patterns are a fixed short list. Pull requests, CI and the owner's review are the backstop (E18) | P0 | built (P0-7) |
@@ -38,6 +38,74 @@
 | Console and staff-only calculator: argon2 passwords, secure session cookies, CSRF tokens, security headers | P6 | planned |
 | MCP server: same authentication and limits as the API; read-only tools | P7 | planned |
 | Backups, encryption at rest and in transit, monitoring, incident response | P10 | planned |
+
+## Urgent security fixes younger than the 14-day window
+
+_Pre-P5 plan item 3, approved by the owner (E66). The 14-day rule is in the supply-chain row above (`exclude-newer`, E23)._
+
+An override waives the control that guards against a freshly published malicious release. So it is used only for a security fix, only by the owner's decision taken **before** the change, and only while the release is younger than 14 days. It changes only which versions are eligible: hashes are still recorded in `uv.lock` and checked at install, and `poe audit` still runs on the result. Everything here is applied by process; nothing checks it automatically.
+
+1. **Trigger.** `poe audit`, CI or an advisory names a locked package whose fix is only in a release younger than 14 days.
+2. **Ask the owner, always, before any change**, including whether to wait instead. The owner decides, not Claude Code. The question gives:
+   - the advisory ID and severity;
+   - the affected and fixed versions;
+   - the fixed release's files and their upload times, and its licence;
+   - whether the flaw is reachable from MuniSense;
+   - when the release becomes eligible anyway;
+   - every package the lock would add, remove or upgrade with it (from a trial lock in a scratch copy of the project, with its own environment: see the `UV_PROJECT_ENVIRONMENT` warning in `docs/development.md`). A dependency of the fix that is also younger than 14 days needs its own override and its own line in the question;
+   - **what waiting means:** `poe audit` runs `pip-audit --strict` with no ignore list and the ruleset requires green CI, so waiting either blocks every merge until the release is eligible, or needs a temporary `--ignore-vuln <ID>` in `poe audit`, with the advisory in a comment and a tech-debt row with the same removal date. The owner chooses which.
+3. **Check the release itself:**
+   - **Provenance:** PyPI's integrity API (`https://pypi.org/integrity/<project>/<version>/<file>/provenance`) or the "Verified details" on the file's PyPI page. The publisher repository and workflow must be the same as for the locked release. A release without attestations, when earlier ones had them, stops the procedure. No verifier tool is added without the owner's approval as a dependency.
+   - **The files:** download every file the lock will record by its URL from PyPI's JSON API, into an empty directory, and check each against PyPI's SHA-256. Never install or import them, and use no installer other than uv (`standards.md`).
+   - **The diff:** compare the file lists and the changed Python files with the locked release's. Compiled extensions cannot usefully be diffed: compare the upstream source tags or the sdists and read the changelog instead. Unexpected changes stop the procedure.
+4. **On approval, in one pull request:**
+   - add `<name> = "<cutoff>"` under `[tool.uv.exclude-newer-package]` in `pyproject.toml`, with a comment naming the advisory. The cutoff is the **latest** upload time (`upload_time_iso_8601` in PyPI's JSON API) among the files reviewed in step 3, plus one second, in UTC with a `Z`. Files uploaded to the release after that moment are deliberately excluded: they were not reviewed;
+   - make the resolution fail loudly rather than fall back. uv does not refuse when the fix cannot be resolved under the cutoffs: it can settle on an older, still vulnerable version. So raise the lower bound to the fixed version: in the dependency's own entry if it is direct, otherwise with `constraint-dependencies = ["<name>>=<fixed version>"]` in `[tool.uv]`, with a comment naming the advisory (a constraint can go once the package leaves the dependency tree). This also stops a later re-lock from going back below the fix;
+   - run `uv lock --upgrade-package <name>` (without it, the existing pin is kept);
+   - check that `uv.lock` holds exactly the approved fixed version, and that its SHA-256 values for `<name>` equal those of the files reviewed in step 3;
+   - check with `git diff uv.lock` that every package added, removed or upgraded was listed in the owner's question, and that otherwise only the lock's `[options.exclude-newer-package]` table changed. Anything else stops the procedure;
+   - run `poe audit` and confirm that the advisory is gone;
+   - add a `tech-debt.md` row: "remove the override after <the cutoff's date + 14 days>";
+   - get the usual reviews, always including security-reviewer.
+5. **Remove it.** Once the release is 14 days old, delete the override (keep the raised lower bound) and re-lock. Only the lock's options table should change. Then close the row. Leaving an override in place is not a supply-chain risk, but it silently freezes the package at the cutoff, so a later fix would be held back too. The tech-debt row is the only reminder, so each gate report lists any open override.
+
+**Tools** (uv, GitHub Actions, Docker images, pre-commit tools) have no lock option, but steps 2 and 3 apply to them all the same: the owner decides first, and the release is checked first. The checks differ by kind:
+- uv: the release's checksum, as in W35. A uv fix released only as 0.14.x also needs TD-7's coupled move of `required-version` and the `uv_build` range;
+- actions: the diff between the pinned commit and the new one;
+- images: the digest, and the package comparison and changelog lines, as in W33.
+
+For a tool the pin itself is the override, so step 5 has nothing to remove; the pull request records the date the pin becomes eligible. W33 used the exception and had it accepted after the fact (E66); this procedure is meant to prevent that.
+
+**What was tested, and what was not.** Only in scratch projects, never in this repository:
+- on 2026-12-08, the lock commands with uv 0.13.13 and the install with uv 0.13.9 (`docs/reports/2026-12-08-pre-P5-plan.md`, section 3);
+- on 2026-12-09, with uv 0.13.10, CI's version since W35, on `uv-build`, which has no dependencies. Output copied; the commands were run through `tail`, so earlier lines are left out, marked `…`:
+
+```text
+$ uv lock                                   # after adding the override; the existing pin is kept
+…
+Resolving despite existing lockfile: Exclude-newer cutoff set to `2026-12-05T00:00:00Z` for package `uv-build`
+Resolved 2 packages in 4ms
+$ uv lock --upgrade-package uv-build
+…
+Resolved 2 packages in 1.58s
+Updated uv-build v0.13.10 -> v0.13.13
+$ grep -A3 "options.exclude-newer-package" uv.lock
+[options.exclude-newer-package]
+uv-build = "2026-12-05T00:00:00Z"
+…
+$ uv sync --locked
+…
+Installed 1 package in 8ms
+ + uv-build==0.13.13
+```
+
+Not tested:
+- step 5's removal and re-lock;
+- an overridden package with dependencies, and so uv's fallback to an older version that step 4's lower bound guards against (inferred from how uv resolves);
+- that uv applies the cutoff file by file (uv's documented behaviour);
+- a cutoff taken from a release whose files were uploaded over several minutes.
+
+The first real use confirms each of them in its pull request.
 
 ## Threats to watch (short list)
 
