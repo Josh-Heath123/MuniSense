@@ -43,44 +43,69 @@
 
 _Pre-P5 plan item 3, approved by the owner (E66). The 14-day rule is in the supply-chain row above (`exclude-newer`, E23)._
 
-An override waives the control that guards against a freshly published malicious release, so it is used only for a security fix, only with the owner's decision, and only for as long as the release is younger than 14 days.
+An override waives the control that guards against a freshly published malicious release. So it is used only for a security fix, only by the owner's decision taken **before** the change, and only while the release is younger than 14 days. It changes only which versions are eligible: hashes are still recorded in `uv.lock` and checked at install, and `poe audit` still runs on the result. Everything here is applied by process; nothing checks it automatically.
 
 1. **Trigger.** `poe audit`, CI or an advisory names a locked package whose fix is only in a release younger than 14 days.
-   - For tools (uv, GitHub Actions, Docker images, pre-commit tools) the rule is the same, but there is no lock option: the pull request states the exception, as W33's did.
-2. **Ask the owner, always**, including whether to wait instead. The owner decides, not Claude Code. The question gives:
+2. **Ask the owner, always, before any change**, including whether to wait instead. The owner decides, not Claude Code. The question gives:
    - the advisory ID and severity;
    - the affected and fixed versions;
-   - the fixed release's upload time and licence;
+   - the fixed release's files and their upload times, and its licence;
    - whether the flaw is reachable from MuniSense;
    - when the release becomes eligible anyway;
-   - what else the lock would change. If the fixed release needs a new dependency that is also younger than 14 days, resolution fails; that dependency needs its own override and its own line in the question.
+   - every package the lock would add, remove or upgrade with it (from a trial lock in a scratch copy of the project, with its own environment). A dependency of the fix that is also younger than 14 days needs its own override and its own line in the question;
+   - **what waiting means:** `poe audit` runs `pip-audit --strict` with no ignore list and the ruleset requires green CI, so waiting either blocks every merge until the release is eligible, or needs a temporary `--ignore-vuln <ID>` in `poe audit`, with the advisory in a comment and a tech-debt row with the same removal date. The owner chooses which.
 3. **Check the release itself:**
-   - its provenance: PyPI attestations or a trusted publisher, where the project has them;
-   - its wheel against the locked one: a file list and a diff of the changed files. Unexpected changes stop the procedure.
+   - **Provenance:** PyPI's integrity API (`https://pypi.org/integrity/<project>/<version>/<file>/provenance`) or the "Verified details" on the file's PyPI page. The publisher repository and workflow must be the same as for the locked release. A release without attestations, when earlier ones had them, stops the procedure. No verifier tool is added without the owner's approval as a dependency.
+   - **The files:** download every file the lock will record by its URL from PyPI's JSON API, into an empty directory, and check each against PyPI's SHA-256. Never install or import them, and use no installer other than uv (`standards.md`).
+   - **The diff:** compare the file lists and the changed Python files with the locked release's. Compiled extensions cannot usefully be diffed: compare the upstream source tags or the sdists and read the changelog instead. Unexpected changes stop the procedure.
 4. **On approval, in one pull request:**
-   - add `<name> = "<upload time of the fixed release, plus one second>"` under `[tool.uv.exclude-newer-package]` in `pyproject.toml`, with a comment naming the advisory;
+   - add `<name> = "<cutoff>"` under `[tool.uv.exclude-newer-package]` in `pyproject.toml`, with a comment naming the advisory. The cutoff is the **latest** upload time (`upload_time_iso_8601` in PyPI's JSON API) among the files reviewed in step 3, plus one second, in UTC with a `Z`. Files uploaded to the release after that moment are deliberately excluded: they were not reviewed;
+   - make the resolution fail loudly rather than fall back. uv does not refuse when the fix cannot be resolved under the cutoffs: it can settle on an older, still vulnerable version. So raise the lower bound to the fixed version: in the dependency's own entry if it is direct, otherwise with `constraint-dependencies = ["<name>>=<fixed version>"]` in `[tool.uv]`. This also stops a later re-lock from going back below the fix;
    - run `uv lock --upgrade-package <name>` (without it, the existing pin is kept);
-   - confirm with `git diff uv.lock` that only that package, any approved new requirement and the lock's `[options.exclude-newer-package]` table changed;
-   - add a `tech-debt.md` row: "remove the override after <upload date + 14 days>";
+   - check that `uv.lock` holds exactly the approved fixed version, and that its SHA-256 values for `<name>` equal those of the files reviewed in step 3;
+   - check with `git diff uv.lock` that every package added, removed or upgraded was listed in the owner's question, and that otherwise only the lock's `[options.exclude-newer-package]` table changed. Anything else stops the procedure;
+   - run `poe audit` and confirm that the advisory is gone;
+   - add a `tech-debt.md` row: "remove the override after <the cutoff's date + 14 days>";
    - get the usual reviews, always including security-reviewer.
-5. **Remove it.** Once the release is 14 days old, delete the override and re-lock. Only the lock's options table should change. Then close the row.
+5. **Remove it.** Once the release is 14 days old, delete the override (keep the raised lower bound) and re-lock. Only the lock's options table should change. Then close the row. Leaving an override in place is not a supply-chain risk, but it silently freezes the package at the cutoff, so a later fix would be held back too. The tech-debt row is the only reminder, so each gate report lists any open override.
 
-Tested in scratch projects, never in this repository: on 2026-12-08 with uv 0.13.9 and 0.13.13 (`docs/reports/2026-12-08-pre-P5-plan.md`, section 3), and on 2026-12-09 with uv 0.13.10, CI's version since W35. With uv 0.13.10:
+**Tools** (uv, GitHub Actions, Docker images, pre-commit tools) have no lock option, but steps 2 and 3 apply to them all the same: the owner decides first, and the release is checked first. The checks differ by kind:
+- uv: the release's checksum, as in W35. A uv fix released only as 0.14.x also needs TD-7's coupled move of `required-version` and the `uv_build` range;
+- actions: the diff between the pinned commit and the new one;
+- images: the digest, and the package comparison and changelog lines, as in W33.
+
+For a tool the pin itself is the override, so step 5 has nothing to remove; the pull request records the date the pin becomes eligible. W33 used the exception and had it accepted after the fact (E66); this procedure is meant to prevent that.
+
+**What was tested, and what was not.** Only in scratch projects, never in this repository:
+- on 2026-12-08, the lock commands with uv 0.13.13 and the install with uv 0.13.9 (`docs/reports/2026-12-08-pre-P5-plan.md`, section 3);
+- on 2026-12-09, with uv 0.13.10, CI's version since W35, on `uv-build`, which has no dependencies. Output copied; the commands were run through `tail`, so earlier lines are left out, marked `…`:
 
 ```text
 $ uv lock                                   # after adding the override; the existing pin is kept
+…
 Resolving despite existing lockfile: Exclude-newer cutoff set to `2026-12-05T00:00:00Z` for package `uv-build`
 Resolved 2 packages in 4ms
 $ uv lock --upgrade-package uv-build
+…
 Resolved 2 packages in 1.58s
 Updated uv-build v0.13.10 -> v0.13.13
-$ grep -A1 "options.exclude-newer-package" uv.lock
+$ grep -A3 "options.exclude-newer-package" uv.lock
 [options.exclude-newer-package]
 uv-build = "2026-12-05T00:00:00Z"
+…
 $ uv sync --locked
+…
 Installed 1 package in 8ms
  + uv-build==0.13.13
 ```
+
+Not tested:
+- step 5's removal and re-lock;
+- an overridden package with dependencies, and so uv's fallback to an older version that step 4's lower bound guards against (inferred from how uv resolves);
+- that uv applies the cutoff file by file (uv's documented behaviour);
+- a cutoff taken from a release whose files were uploaded over several minutes.
+
+The first real use confirms each of them in its pull request.
 
 ## Threats to watch (short list)
 
