@@ -11,7 +11,7 @@ Everything runs inside WSL2 (Ubuntu), so local development matches CI and future
 3. **Tools inside Ubuntu:**
    ```bash
    sudo apt update && sudo apt install -y git unzip build-essential gh
-   curl -LsSf https://astral.sh/uv/install.sh | sh
+   curl -LsSf https://astral.sh/uv/0.13.10/install.sh | sh   # CI's version; see below
    exec $SHELL
    uv python install 3.13
    git config --global user.name "Your Name"
@@ -30,7 +30,9 @@ Everything runs inside WSL2 (Ubuntu), so local development matches CI and future
 
    **Never run `uv sync --no-default-groups` (or `--no-group`) in this environment:** `uv sync` is exact, so it would remove the development tools and pypdf. An install without them (the API-only install, P5) goes in its own environment, with `UV_PROJECT_ENVIRONMENT` set to another path in the same command.
 
-   **Careful:** `UV_PROJECT_ENVIRONMENT` applies to every uv project in that shell. A `uv sync` (or a `uv run` that syncs) in any **other** project directory re-syncs MuniSense's environment to that project and removes MuniSense's packages (it happened once, on 2026-12-08). Before running uv elsewhere, `unset UV_PROJECT_ENVIRONMENT` in the same command. To repair, run `uv sync --locked` in this repository.
+   **uv's version** must stay inside `required-version` in `pyproject.toml` (`>=0.13.10,<0.14`); outside it every uv command fails. Install and update it by naming the version CI uses (`uv self update 0.13.10`), never plain `uv self update`.
+
+   **Careful:** `UV_PROJECT_ENVIRONMENT` applies to every uv project in that shell, and to every other checkout of MuniSense itself (a clone or a `git worktree`): since the project is installed editable, a `uv sync` or `uv run` there points the shared environment's `munisense.pth` at that checkout's `src`, and anything run without a re-sync here (`uv run --no-sync`, the environment's `python`) imports the other copy. Give other checkouts their own environment (`unset UV_PROJECT_ENVIRONMENT` in the same command). A `uv sync` (or a `uv run` that syncs) in any **other** project directory re-syncs MuniSense's environment to that project and removes MuniSense's packages (it happened once, on 2026-12-08). Before running uv elsewhere, `unset UV_PROJECT_ENVIRONMENT` in the same command. To repair, run `uv sync --locked` in this repository.
 6. **Optional system tools** for documents and assets:
    - `poppler-utils` renders scanned PDF pages (E30).
    - `librsvg2-bin` renders the README assets (E44).
