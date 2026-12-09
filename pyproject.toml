@@ -44,7 +44,7 @@ package = false
 # Supply-chain precaution approved by the owner: ignore releases younger than 14 days.
 # The relative value is stored in uv.lock as `exclude-newer-span`; older uv cannot read it.
 exclude-newer = "14 days"
-required-version = ">=0.13.9"
+required-version = ">=0.13.10"
 # Both groups are installed by `uv sync`, locally and in CI; `poe audit` exports all groups.
 default-groups = ["dev", "ingestion"]
 # Install wheels only: never run a package's build code at install time. A platform
