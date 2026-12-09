@@ -541,7 +541,7 @@ wheels = [
 [[package]]
 name = "munisense"
 version = "0.0.0"
-source = { virtual = "." }
+source = { editable = "." }
 default-groups = ["dev", "ingestion"]
 dependencies = [
     { name = "alembic" },

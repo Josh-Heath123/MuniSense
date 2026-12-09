@@ -1,3 +1,11 @@
+[build-system]
+# uv_build: approved as the build backend (pre-P5 item 1, E66); MIT OR Apache-2.0, no
+# dependencies. When uv's own version is inside this range, uv builds the project directly
+# with its built-in copy and downloads nothing; `required-version` below keeps every
+# accepted uv inside it (tests/unit/test_build_backend.py).
+requires = ["uv_build>=0.13.9,<0.14"]
+build-backend = "uv_build"
+
 [project]
 name = "munisense"
 version = "0.0.0"
@@ -38,13 +46,13 @@ dev = [
 ingestion = ["pypdf>=6.21,<7"]
 
 [tool.uv]
-# No build backend yet (it would be another dependency). Tests and tools find the
-# package through the `src` paths configured below.
-package = false
+# The project is installed editable (a `.pth` file pointing at `src`) by `uv sync`;
+# `no-build` below does not stop that: it only refuses source builds of dependencies.
 # Supply-chain precaution approved by the owner: ignore releases younger than 14 days.
 # The relative value is stored in uv.lock as `exclude-newer-span`; older uv cannot read it.
 exclude-newer = "14 days"
-required-version = ">=0.13.10"
+# Bounded above so that uv never downloads the unlocked `uv_build` (see [build-system]).
+required-version = ">=0.13.10,<0.14"
 # Both groups are installed by `uv sync`, locally and in CI; `poe audit` exports all groups.
 default-groups = ["dev", "ingestion"]
 # Install wheels only: never run a package's build code at install time. A platform
@@ -65,14 +73,14 @@ _fast-tests = "pytest -q -m 'not slow and not db' --no-cov --ignore=tests/integr
 fmt = { sequence = ["ruff format", "ruff check --fix"], default_item_type = "cmd", help = "Format and auto-fix" }
 check = { sequence = ["_format-check", "_lint", "_types", "_fast-tests"], help = "Lint, type-check and fast tests (the Stop hook runs this)" }
 test = { cmd = "pytest --cov --cov-report=term-missing", help = "Full test suite with coverage" }
-lint-imports = { cmd = "lint-imports", env = { PYTHONPATH = "src" }, help = "Architecture contracts" }
+lint-imports = { cmd = "lint-imports", help = "Architecture contracts" }
 hook-tests = { cmd = "python -m unittest discover -s .claude/hooks/tests", help = "Tests for the Claude Code hooks" }
 verify = { sequence = ["_format-check", "_lint", "_types", "lint-imports", "test", "hook-tests"], help = "Everything CI runs except the audit (works offline)" }
-db-rebuild = { cmd = "python -m munisense.persistence.loader", env = { PYTHONPATH = "src" }, help = "Rebuild the dev (or test) database from the committed files (P2-11; *_dev or *_test only)" }
-db-bootstrap = { cmd = "python -m munisense.persistence.bootstrap", env = { PYTHONPATH = "src" }, help = "Create the database roles and schema in the local dev and test databases (idempotent)" }
-publications-check = { cmd = "python -m munisense.ingestion.guards", env = { PYTHONPATH = "src" }, help = "Check every publication; --base <ref> refuses changes to published files; --pull-request re-checks added ones (P2-9)" }
-publish = { cmd = "python -m munisense.ingestion.publish", env = { PYTHONPATH = "src" }, help = "Publish a draft (or --withdraw an id); --check writes nothing (ADR-0012)" }
-demo = { cmd = "python -m munisense.services.demo", env = { PYTHONPATH = "src" }, help = "Print the README's example bill: Ekurhuleni Tariff B, July 2026, 350 kWh, from the published data via the dev database (run db-rebuild first)" }
+db-rebuild = { cmd = "python -m munisense.persistence.loader", help = "Rebuild the dev (or test) database from the committed files (P2-11; *_dev or *_test only)" }
+db-bootstrap = { cmd = "python -m munisense.persistence.bootstrap", help = "Create the database roles and schema in the local dev and test databases (idempotent)" }
+publications-check = { cmd = "python -m munisense.ingestion.guards", help = "Check every publication; --base <ref> refuses changes to published files; --pull-request re-checks added ones (P2-9)" }
+publish = { cmd = "python -m munisense.ingestion.publish", help = "Publish a draft (or --withdraw an id); --check writes nothing (ADR-0012)" }
+demo = { cmd = "python -m munisense.services.demo", help = "Print the README's example bill: Ekurhuleni Tariff B, July 2026, 350 kWh, from the published data via the dev database (run db-rebuild first)" }
 audit = { shell = "uv export --frozen --all-groups --no-emit-project --format requirements-txt | pip-audit --strict --disable-pip --require-hashes --progress-spinner off -r /dev/stdin", help = "Audit every locked package, all platforms (needs network)" }
 
 # ------------------------------------------------------------------- ruff
