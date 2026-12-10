@@ -55,7 +55,7 @@ This comes from a trial resolution: `uv add` in a scratch copy of the project, w
 
 **Already at run time:** pydantic 2.14.2, typing-extensions 4.16.0 and typing-inspection 0.4.4.
 
-**Already locked, now also used by dev tools:** certifi 2026.10.23 (MPL-2.0), for httpcore and httpx. It is already locked for pip-audit's `requests`.
+**Already locked, now also used by dev tools:** certifi 2026.10.23 (MPL-2.0), for httpcore and httpx (option (i) only; httpx2 uses truststore instead). It is already locked for pip-audit's `requests`.
 
 **Run-time set, before and after** (`uv export --no-default-groups`):
 - before: alembic, annotated-types, mako, markupsafe, psycopg, psycopg-binary, pydantic, pydantic-core, sqlalchemy, typing-extensions, typing-inspection, tzdata;
@@ -77,7 +77,7 @@ This comes from a trial resolution: `uv add` in a scratch copy of the project, w
 
 ## Vulnerabilities and provenance
 
-- `pip-audit --strict --require-hashes` on the trial lock's full export (89 packages, all groups): **"No known vulnerabilities found"** (2026-12-09).
+- `pip-audit --strict --require-hashes` on the trial lock's full export (89 packages, all groups): **"No known vulnerabilities found"** (2026-12-09). This was the **httpx** trial lock. The httpx2 packages were checked against OSV and PyPI only (below); the pull request that adds the packages runs `poe audit` on the chosen lock.
 - The security reviewer checked OSV and PyPI and found none listed for any of the 18 versions.
 - **Attestations** (security review):
   - uvicorn and starlette publish PyPI attestations.
@@ -125,6 +125,8 @@ All of this conflicts with ADR-0017 section 5: no raw path, query string, body o
 - **The trial lock with httpx2** (same method) has 92 packages. Every new package is pure Python, and no existing version changes. The run-time set is the same as with httpx.
 - httpx2 needs `idna>=3.18`; the locked 3.20 meets it.
 - truststore uses the operating system's certificate store. The tests make no network calls.
+- **httpx2-jsfetch** has no project URLs or source link on PyPI, no attestation, and a different publisher (Hood Chatham, by its author field; summary: "httpx2 transports for Emscripten/Pyodide"). It sits in the lock with its hash but is never installed on Linux or Windows.
+- **Type checking.** Under `TYPE_CHECKING`, Starlette's test client imports `httpx2` only. With option (i), mypy cannot resolve `TestClient`'s base types, so they become `Any` in strict test code. This also favours (ii).
 
 **Recommendation: (ii) httpx2.** It is the client Starlette supports, and httpx is on a deprecated path. The owner named httpx, so this needs the owner's choice.
 
